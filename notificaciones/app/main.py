@@ -1,4 +1,5 @@
 """API pública de notificaciones y recepción interna de eventos."""
+# Se despliega desde Git en el proyecto de Vercel urbancloud-web-notificaciones.
 
 import hmac
 import logging
