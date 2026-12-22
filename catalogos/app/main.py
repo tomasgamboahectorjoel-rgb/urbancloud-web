@@ -1,4 +1,5 @@
 """HTTP de Catálogos; la validación de sesión pertenece a Identidad."""
+# Se despliega desde Git en el proyecto de Vercel urbancloud-web-catalogos.
 
 import logging
 from contextlib import asynccontextmanager
