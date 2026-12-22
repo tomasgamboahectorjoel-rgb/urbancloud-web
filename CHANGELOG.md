@@ -8,12 +8,22 @@ UrbanCloud AI sigue la numeración `vMAYOR.MENOR.PARCHE` con el criterio indicad
 
 Cada versión es una etiqueta anotada de git (`git tag -n`). El formato sigue «Keep a Changelog», en español.
 
-## [Sin publicar]
+## [Sin publicar] — versión Web
+Esta rama es la versión Web (Vercel, `www.urbancloudai.site`). Parte de la versión 2.5.0 y quita lo que depende de planes y pagos, así que los cambios de pagos con Mercado Pago de la rama de la Nube no están aquí.
+### Quitado
+- El servicio de Suscripciones, los scripts SQL `07_suscripciones.sql` y `08_pagos.sql`, las consultas de plan en los demás servicios, las pantallas «Planes», «Mi plan» y la constancia de pago, y la sección de precios de la portada.
+- Los límites por plan: exportar incidencias, la configuración avanzada, la auditoría y las cuentas internas quedan abiertas, sin tope.
+- Los ejemplos de variables de Google Cloud y AWS en `config/entornos`.
 ### Cambiado
-- Pagos: la orden que Suscripciones envía a Mercado Pago incluye ahora el correo, el nombre y el apellido de quien paga, el nombre del comercio en el resumen de la tarjeta («URBANCLOUD AI») y, en cada ítem, su código, su descripción y su categoría. Si Mercado Pago rechaza esos campos (error 400 o 422), la orden se repite con el cuerpo mínimo.
-
+- La clasificación con IA usa siempre el nivel básico.
+- Gateway, Catálogos, Notificaciones, Auditoría y Evidencias crean la conexión a la base y los clientes HTTP la primera vez que los necesitan, sin depender del evento de arranque de FastAPI, para poder funcionar en Vercel. Cada uno tiene una prueba que lo ejecuta sin ese evento.
+- El grupo de conexiones de Catálogos, Notificaciones y Auditoría baja a 2 más 3 de desborde.
+- La foto del técnico pesa como máximo 4 MiB (antes 5), porque Vercel corta las peticiones de más de 4,5 MB. La del ciudadano sigue en 3 MiB.
+- `frontend/vercel.json` reenvía `/api/*` al gateway de Vercel en lugar del backend anterior.
+- El script `01_esquemas.sql` admite tablas en `public`, el `04_roles_permisos_politicas.sql` reutiliza los roles que ya existan con una clave nueva y les quita los permisos sobre `public`, y el `06_verificar.sql` cuenta las tablas viejas de `public` solo como dato informativo.
 ### Agregado
-- Variable opcional `MP_CORREO_COMPRADOR` en Suscripciones: con credenciales de prueba, envía a Mercado Pago el correo de un comprador de prueba en lugar del de quien paga. Con credenciales de producción se deja vacía.
+- `config/entornos/vercel.env.example` con las variables de los nueve proyectos de Vercel.
+- Componente `BotonExportar` para la exportación de incidencias y auditoría.
 
 ## [2.5.0] - 2026-12-20
 ### Agregado

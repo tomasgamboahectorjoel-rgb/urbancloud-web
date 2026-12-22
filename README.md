@@ -1,31 +1,31 @@
-# UrbanCloud AI — microservicios
+# UrbanCloud AI — versión Web (microservicios en Vercel)
 
-Frontend React/Vite, Gateway y ocho servicios FastAPI sobre un Supabase nuevo (siete esquemas `uc_*`, 29 tablas y un rol SQL por servicio). Incluye planes de suscripción y su pago con Mercado Pago (credencial de prueba). Las fotos se almacenan en un bucket privado de Supabase Storage; la clasificación IA utiliza la API externa existente.
+Frontend React/Vite, un Gateway y siete servicios FastAPI sobre un Supabase PostgreSQL (seis esquemas `uc_*`, 24 tablas y un rol SQL por servicio). Esta versión no tiene planes, suscripciones ni pagos: todas las funciones están abiertas y la clasificación con IA usa siempre el nivel básico. Las fotos se guardan en un bucket privado de Supabase Storage y la clasificación usa la API externa del clasificador.
+
+Se publica en `https://www.urbancloudai.site`, con un proyecto de Vercel por servicio (nueve en total, contando el frontend). La versión Nube del mismo producto, con planes y pagos, vive en otra rama y se despliega en Google Cloud y AWS.
 
 ## Inicio local
 
 1. Clona el repositorio y entra en la raíz. Instala Python 3.12, Node 22 y pnpm 10.
-2. Copia `.env.example` a `.env` y rellena las URL SQL (una por servicio, incluida `UC_SUSCRIPCIONES_DATABASE_URL`), secretos y S3 **sin añadir el archivo a Git**. Inicializa un Supabase nuevo con [`base_datos/LEEME.md`](base_datos/LEEME.md) y los SQL [`01–09`](base_datos/sql) (el `06_verificar.sql` se ejecuta al final).
-3. Crea un venv independiente y ejecuta:
+2. Copia `.env.example` a `.env` y rellena las URL SQL (una por servicio), secretos y S3 **sin añadir el archivo a Git**. Prepara un Supabase o un PostgreSQL con [`base_datos/LEEME.md`](base_datos/LEEME.md) y los SQL [`01–06`](base_datos/sql) (el `06_verificar.sql` se ejecuta al final).
+3. Crea un entorno virtual independiente y ejecuta:
 
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
-python -m pip install -r identidad/requirements.txt -r catalogos/requirements.txt -r notificaciones/requirements.txt -r auditoria/requirements.txt -r incidencias/requirements.txt -r asignaciones_flujo/requirements.txt -r evidencias/requirements.txt -r suscripciones/requirements.txt -r gateway/requirements.txt
+python -m pip install -r identidad/requirements.txt -r catalogos/requirements.txt -r notificaciones/requirements.txt -r auditoria/requirements.txt -r incidencias/requirements.txt -r asignaciones_flujo/requirements.txt -r evidencias/requirements.txt -r gateway/requirements.txt
 cd frontend
 pnpm install --frozen-lockfile
 cd ..
 python iniciar_local.py
 ```
 
-Abre `http://127.0.0.1:5173`. El arranque usa los roles SQL individuales; `backend/` no participa. `compose.yaml` prepara contenedores, pendiente de validación con Docker. Los históricos se preservan fuera del repositorio publicado.
+Abre `http://127.0.0.1:5173`. El arranque usa los roles SQL individuales. `compose.yaml` prepara contenedores y no se validó con Docker.
 
-## Nube
+## Despliegue en Vercel
 
-La versión 2.5.0 se desplegó en Google Cloud Run (7 servicios, `us-west1`) y en AWS ECS Express Mode (Notificaciones, Auditoría y Evidencias). Los scripts de construcción y despliegue, los diagramas, los manuales y los resultados de pruebas están en la carpeta de entrega de la Unidad III.
+Cada servicio es un proyecto de Vercel con su carpeta como raíz (`app/main.py` define `app` y `requirements.txt` lista las dependencias). El frontend reenvía `/api/*` al gateway con [`frontend/vercel.json`](frontend/vercel.json). Los nombres de los proyectos y las variables de cada uno están en [`config/entornos/vercel.env.example`](config/entornos/vercel.env.example), y el procedimiento completo, en [`GUIA_DESPLIEGUE_URBANCLOUD_AI.md`](GUIA_DESPLIEGUE_URBANCLOUD_AI.md).
 
 ## Versiones
 
-La versión actual es la **2.4.0** y se muestra en el pie de la aplicación. Criterio de numeración: sube el número menor cuando se añaden componentes o funcionalidades (1.0 → 1.1) y el mayor cuando cambia la arquitectura (1.0 → 2.0). La lista de cambios por versión está en [`CHANGELOG.md`](CHANGELOG.md) y cada versión es una etiqueta de git (`git tag -n`).
-
-Para la arquitectura, variables por servicio, pruebas, GCP, AWS, Kubernetes, seguridad y evidencias de entrega, lee [`GUIA_DESPLIEGUE_URBANCLOUD_AI.md`](GUIA_DESPLIEGUE_URBANCLOUD_AI.md).
+La versión actual es la **2.5.0** y se muestra en el pie de la aplicación. Criterio de numeración: sube el número menor cuando se añaden componentes o funcionalidades (1.0 → 1.1) y el mayor cuando cambia la arquitectura (1.0 → 2.0). La lista de cambios está en [`CHANGELOG.md`](CHANGELOG.md).

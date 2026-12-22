@@ -23,7 +23,7 @@ export function BotonExportar({ descargar, archivo, etiqueta }) {
     catch (fallo) { establecerMensaje(fallo.message); }
     finally { establecerTrabajando(false); }
   }
-  return <span className="exportar-bloqueado">
+  return <span className="exportar-accion">
     <button type="button" className="btn btn-secondary" onClick={exportar} disabled={trabajando}>
       <Download size={16} aria-hidden="true" />{trabajando ? 'Preparando…' : etiqueta}</button>
     {mensaje && <small role="alert">{mensaje}</small>}</span>;

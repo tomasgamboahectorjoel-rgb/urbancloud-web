@@ -37,7 +37,6 @@ services:
       PORT: "8002"
       DATABASE_URL: ${UC_CATALOGOS_DATABASE_URL:?Falta UC_CATALOGOS_DATABASE_URL}
       IDENTIDAD_URL: http://identidad:8006
-      EVENTOS_TOKEN: ${EVENTOS_TOKEN:-}
     depends_on:
       identidad:
         condition: service_healthy

@@ -1,69 +1,67 @@
-# Guía de despliegue de UrbanCloud AI
+# Guía de despliegue de UrbanCloud AI — versión Web
 
-Esta guía entrega la versión de microservicios al responsable de infraestructura. Corresponde a la versión **2.5.0**. El sistema se desplegó en Google Cloud Run (7 servicios) y en AWS ECS Express Mode (3 servicios); los scripts, resultados de pruebas y mediciones están en la carpeta de entrega de la Unidad III (`despliegue/`, `pruebas/` y `manuales/`). El monolito histórico no forma parte de esta entrega.
+Esta guía describe cómo se despliega la versión Web (2.5.0): los servicios de microservicios en Vercel, la base y las fotos en Supabase, y el clasificador de incidencias como servicio externo. No incluye planes, suscripciones ni pagos. La versión Nube del mismo producto (Google Cloud y AWS) está en otra rama.
 
 ## Arquitectura
 
 ```mermaid
 flowchart LR
-  N[Navegador] --> F[Frontend React/Vite; Nginx en contenedor]
-  F -->|/api HTTPS| G[Gateway FastAPI :8001]
-  G --> I[Identidad :8006]
-  G --> C[Catálogos :8002]
-  G --> Nf[Notificaciones :8003]
-  G --> A[Auditoría :8004]
-  G --> E[Evidencias :8005]
-  G --> R[Incidencias :8007]
-  G --> T[Asignaciones/flujo :8008]
-  G --> Su[Suscripciones :8009]
-  R -->|HTTPS| IA[Clasificador externo del compañero]
-  Su -->|HTTPS Orders API y webhook| MP[Mercado Pago, credencial de prueba]
-  R -->|S3 privado| S[Supabase Storage: evidencias]
+  N[Navegador] --> F[Frontend React/Vite en Vercel]
+  F -->|/api, reenvío de Vercel| G[Gateway FastAPI]
+  G --> I[Identidad]
+  G --> C[Catálogos]
+  G --> Nf[Notificaciones]
+  G --> A[Auditoría]
+  G --> E[Evidencias]
+  G --> R[Incidencias]
+  G --> T[Asignaciones/flujo]
+  R -->|HTTPS| IA[Clasificador de incidencias]
+  R -->|S3 privado| S[Supabase Storage: evidencias-web]
   E -->|S3 privado| S
   E -->|HTTP autorización| R
   C -->|HTTP sesión| I
   Nf -->|HTTP sesión| I
   A -->|HTTP sesión| I
-  I & C & Nf & A & R & T & Su --> DB[(Supabase PostgreSQL: 7 esquemas, 8 roles SQL)]
-  W[Despachador opcional] -->|outbox y HTTP interno| Nf & A
-  W --> DB
+  I & C & Nf & A & R & T --> DB[(Supabase PostgreSQL: 6 esquemas uc_*, 7 roles SQL)]
 ```
+
+Con `EVENTOS_ASINCRONOS=false`, Incidencias escribe la notificación y la auditoría en la misma transacción, sin llamar a Notificaciones ni a Auditoría por HTTP. Por eso no hay despachador de eventos: Vercel no admite procesos permanentes.
 
 ## Inventario operativo
 
-| Componente | Carpeta e imagen | Puerto interno | Responsabilidad |
-|---|---|---:|---|
-| Frontend | `frontend/Dockerfile` | 80; Vite local 5173 | SPA, sesión y formularios; `/api` hacia Gateway |
-| Gateway | `gateway/Dockerfile` | 8001 | Enrutamiento, cookies y respuestas HTTP |
-| Identidad | `identidad/Dockerfile` | 8006 | Cuentas, sesiones, roles y correos de cuenta |
-| Catálogos | `catalogos/Dockerfile` | 8002 | Catálogos y configuración administrativa |
-| Notificaciones | `notificaciones/Dockerfile` | 8003 | Avisos y lectura por usuario |
-| Auditoría | `auditoria/Dockerfile` | 8004 | Consulta y recepción de eventos auditables |
-| Evidencias | `evidencias/Dockerfile` | 8005 | Lectura protegida desde bucket privado |
-| Incidencias | `incidencias/Dockerfile` | 8007 | Reportes, foto, IA y acciones de operación |
-| Asignaciones/flujo | `asignaciones_flujo/Dockerfile` | 8008 | Consultas de asignación y seguimiento; exportación CSV de incidencias |
-| Suscripciones | `suscripciones/Dockerfile` | 8009 | Planes, plan vigente, uso mensual y pagos con Mercado Pago |
-| Despachador, opcional | `incidencias/Dockerfile` | sin HTTP propio | Consumir outbox si se activa `EVENTOS_ASINCRONOS=true` |
+Cada fila es un proyecto de Vercel distinto, con la carpeta indicada como raíz. La URL pública de cada uno es `https://<proyecto>.vercel.app`.
 
-Cada servicio HTTP ofrece `GET /health` en su propio puerto. Un 200 de salud indica proceso activo, no garantiza conexión al proveedor externo: verificar dependencias aparte. El puerto 8000 del monolito no participa. La IA es la API externa existente; el Operador conserva la revisión humana de su propuesta.
+| Proyecto de Vercel | Carpeta | Responsabilidad |
+|---|---|---|
+| `urbancloud-web-frontend` | `frontend` | SPA, sesión y formularios; reenvía `/api` al gateway. Dominio `www.urbancloudai.site` |
+| `urbancloud-web-gateway` | `gateway` | Enrutamiento, cookies y respuestas HTTP |
+| `urbancloud-web-identidad` | `identidad` | Cuentas, sesiones, roles y correos de cuenta |
+| `urbancloud-web-catalogos` | `catalogos` | Catálogos, configuración administrativa y datos de la institución |
+| `urbancloud-web-notificaciones` | `notificaciones` | Avisos y lectura por usuario |
+| `urbancloud-web-auditoria` | `auditoria` | Consulta y recepción de eventos auditables |
+| `urbancloud-web-evidencias` | `evidencias` | Lectura protegida desde el bucket privado |
+| `urbancloud-web-incidencias` | `incidencias` | Reportes, foto, IA y acciones de operación |
+| `urbancloud-web-flujo` | `asignaciones_flujo` | Asignación y seguimiento; exportación CSV de incidencias |
 
-## Base definitiva y Storage
+Cada servicio HTTP ofrece `GET /health`. Un 200 indica que la función está activa, no que la base o el proveedor externo respondan: verifícalos aparte. La IA es la API externa del clasificador; el Operador conserva la revisión humana de su propuesta.
 
-En un **Supabase nuevo**, ejecutar en SQL Editor los archivos de [`base_datos/sql`](base_datos/sql) en orden `01_esquemas.sql` a `08_pagos.sql` (el `06_verificar.sql` va al final, después del `09`). Leer [`base_datos/LEEME.md`](base_datos/LEEME.md) antes de ejecutarlos. El resultado final de `06` debe indicar `todo_correcto=true`: 29 tablas (28 de negocio y `alembic_version`) en `uc_identidad`, `uc_catalogos`, `uc_incidencias`, `uc_notificaciones`, `uc_auditoria`, `uc_suscripciones` y `uc_integracion`, 39 claves foráneas; ocho roles SQL, claves foráneas, índices y RLS. `04` devuelve contraseñas aleatorias de los roles de servicio; `05` crea el Administrador inicial y muestra su clave una sola vez. Guardar ambas salidas en un gestor de secretos, nunca en Git ni en capturas. Cambiar la clave inicial después de ingresar.
+## Base de datos y Storage
 
-Usar `DATABASE_URL` administrativa solo al inicializar/migrar, nunca en contenedores de aplicación. Cada rol de servicio utiliza su propia `UC_*_DATABASE_URL` (véase `.env.example`). En el pooler Supabase, el nombre de usuario incluye el sufijo del proyecto; codificar caracteres reservados de contraseñas en las URL. No ejecutar SQL de creación sobre la base antigua. El script `python base_datos/verificar_conexiones.py` hace lectura de verificación; `python base_datos/validar_sin_bd.py` revisa la estructura de los SQL sin conectar.
+En el proyecto de Supabase, ejecutar en SQL Editor los archivos de [`base_datos/sql`](base_datos/sql) en orden `01_esquemas.sql` a `05_administrador_inicial.sql`, y al final `06_verificar.sql`. Leer [`base_datos/LEEME.md`](base_datos/LEEME.md) antes. El resultado de `06` debe indicar `todo_correcto=true`: 24 tablas (23 de negocio y `alembic_version`) en `uc_identidad`, `uc_catalogos`, `uc_incidencias`, `uc_notificaciones`, `uc_auditoria` y `uc_integracion`, 35 claves foráneas, siete roles SQL, índices y RLS. `04` devuelve las contraseñas aleatorias de los roles de servicio y `05` crea el Administrador inicial y muestra su clave una sola vez. Guardar ambas salidas en un gestor de secretos, nunca en Git ni en capturas, y cambiar la clave inicial al ingresar.
 
-Crear bucket **privado** `evidencias` en el mismo Supabase, límite de 6 MB y MIME `image/jpeg`, `image/png`, `image/webp`. La aplicación usa el endpoint S3 de Supabase, `S3_BUCKET`, `S3_ENDPOINT_URL`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` y `AWS_DEFAULT_REGION`. Son credenciales S3 generadas por Supabase, exclusivamente del servidor; no requieren cuenta AWS. El servicio Incidencias sube el objeto, su clave se guarda en `uc_incidencias.evidencias_incidencia`, y Evidencias solicita autorización HTTP a Incidencias antes de leer. No exponer bucket público ni usar disco efímero como fuente en producción. GCP/AWS necesitan salida HTTPS hacia Storage, Supabase, Resend y la IA.
+Los esquemas `uc_*` conviven con tablas que ya existan en `public`. En el Supabase del sitio anterior las 24 tablas del monolito siguen en `public`, sin cambios, hasta que se decida borrarlas. Usar la conexión administrativa solo para ejecutar los scripts, nunca en los proyectos de Vercel. Cada servicio usa el rol propio de su `DATABASE_URL`; con el pooler de Supabase el usuario incluye el sufijo del proyecto, y los caracteres reservados de las contraseñas se codifican. `python base_datos/verificar_conexiones.py` hace una lectura de verificación y `python base_datos/validar_sin_bd.py` revisa la estructura de los SQL sin conectar.
+
+Las fotos van en el bucket **privado** `evidencias-web` del mismo Supabase, con el endpoint S3 de Supabase (`S3_BUCKET`, `S3_ENDPOINT_URL`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` y `AWS_DEFAULT_REGION`). Son credenciales S3 generadas por Supabase, solo para servidores. El límite de tamaño lo aplican los servicios: 3 MiB la foto del ciudadano y 4 MiB la del técnico, porque Vercel corta las peticiones de más de 4,5 MB. Incidencias sube el objeto y guarda su clave en `uc_incidencias.evidencias_incidencia`; Evidencias pide autorización HTTP a Incidencias antes de leer. No exponer el bucket ni usar disco efímero como fuente en producción.
 
 ## Instalación y comprobación local
 
-Requisitos: Git, Python 3.12, Node 22, pnpm 10, acceso al Supabase nuevo y a los servicios externos. Desde la raíz del checkout:
+Requisitos: Git, Python 3.12, Node 22, pnpm 10 y acceso a un PostgreSQL con los scripts 01 a 06. Desde la raíz del checkout:
 
 ```powershell
 Copy-Item .env.example .env
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
-python -m pip install -r identidad/requirements.txt -r catalogos/requirements.txt -r notificaciones/requirements.txt -r auditoria/requirements.txt -r incidencias/requirements.txt -r asignaciones_flujo/requirements.txt -r evidencias/requirements.txt -r suscripciones/requirements.txt -r gateway/requirements.txt
+python -m pip install -r identidad/requirements.txt -r catalogos/requirements.txt -r notificaciones/requirements.txt -r auditoria/requirements.txt -r incidencias/requirements.txt -r asignaciones_flujo/requirements.txt -r evidencias/requirements.txt -r gateway/requirements.txt
 cd frontend
 pnpm install --frozen-lockfile
 pnpm test
@@ -74,56 +72,49 @@ python base_datos/verificar_conexiones.py
 python iniciar_local.py
 ```
 
-Editar el `.env` privado antes de las dos últimas órdenes: URL administrativas y siete URL por rol hacia el proyecto nuevo, secreto de sesión, Resend, IA y S3. No ejecutar `python iniciar_local.py` antes de configurar la base. React queda en `http://127.0.0.1:5173`; Gateway en `:8001`. Para pruebas: `python -m pytest` desde cada carpeta de servicio, con dependencias del venv de la raíz. Los tests unitarios usan bases temporales y dobles. `compose.yaml` prepara contenedores con S3, pero **Docker/Compose no se ejecutaron aquí**; validar `docker compose config` y luego build/up en la máquina del encargado.
+Edita el `.env` privado antes de las dos últimas órdenes: URL de la base por rol, secreto de sesión, Resend, IA y S3. React queda en `http://127.0.0.1:5173` y el Gateway en `:8001`. Para las pruebas: `python -m pytest` desde cada carpeta de servicio. Los tests usan bases temporales y dobles. `compose.yaml` prepara contenedores, pero no se ejecutó con Docker.
 
 ## Variables y secretos
 
-| Destino | Variables clave | Origen seguro |
-|---|---|---|
-| Identidad | `UC_IDENTIDAD_DATABASE_URL`→`DATABASE_URL`, `SECRET_KEY`, `APP_ENV`, `FRONTEND_ORIGIN`, `COOKIE_SAMESITE`, `RESEND_API_KEY`, `EMAIL_FROM`, `PUBLIC_FRONTEND_URL` | Secret Manager/Secrets Manager |
-| Catálogos | `UC_CATALOGOS_DATABASE_URL`→`DATABASE_URL`, `IDENTIDAD_URL` | gestor de secretos y DNS privado |
-| Incidencias | `UC_INCIDENCIAS_DATABASE_URL`→`DATABASE_URL`, `SECRET_KEY`, IA, `STORAGE_BACKEND=s3`, bucket/S3, `EVIDENCIAS_TOKEN`, `EVENTOS_TOKEN` | gestor de secretos |
-| Asignaciones/flujo | `UC_FLUJO_DATABASE_URL`→`DATABASE_URL`, `SECRET_KEY` compartido | gestor de secretos |
-| Suscripciones | `UC_SUSCRIPCIONES_DATABASE_URL`→`DATABASE_URL`, `IDENTIDAD_URL`, `AUDITORIA_URL`, `EVENTOS_TOKEN`; pagos: `PAGOS_ACTIVOS`, `PAGOS_MINUTOS_ENLACE`, `MP_ACCESS_TOKEN` y `MP_WEBHOOK_SECRET` (los dos últimos, secretos), `PUBLIC_FRONTEND_URL` | gestor de secretos |
-| Consumidores del plan (Identidad, Catálogos, Auditoría, Incidencias, Flujo) | `SUSCRIPCIONES_URL`, `EVENTOS_TOKEN`; Incidencias además `ANALISIS_IA_CLAVE` (opcional) | gestor de secretos |
-| Evidencias | `AUTORIZACION_URL`, `EVIDENCIAS_TOKEN`, S3/bucket; sin URL SQL | gestor de secretos |
-| Notificaciones y Auditoría | `UC_NOTIFICACIONES_DATABASE_URL` o `UC_AUDITORIA_DATABASE_URL`→`DATABASE_URL`, `IDENTIDAD_URL`, `EVENTOS_TOKEN` | gestor de secretos |
-| Despachador opcional | `UC_EVENTOS_DATABASE_URL`→`DATABASE_URL`, `EVENTOS_TOKEN`, URL internas | gestor de secretos |
-| Gateway/Frontend | siete URL internas; frontend `/api` | configuración no secreta |
-| Migración SQL | `DATABASE_URL` administrativa | equipo de operación, fuera de servicios |
+Las variables de cada proyecto están en [`config/entornos/vercel.env.example`](config/entornos/vercel.env.example), solo con nombres y ejemplos. Resumen:
 
-En despliegue, usar HTTPS público al frente, `APP_ENV=production`, `PUBLIC_FRONTEND_URL=https://...`, `FRONTEND_ORIGIN` exacto, cookies Secure/SameSite compatibles con el dominio, CSRF y `SECRET_KEY` idéntico en los servicios que verifican la sesión. No publicar puertos internos ni claves S3 en el navegador. Evitar que el `.env` completo llegue a todos los servicios; Compose asigna variables de forma explícita. Un `GET /health` es liveness; readiness debe comprobar dependencias críticas sin exponer detalles.
+| Proyecto | Variables clave |
+|---|---|
+| Identidad | `DATABASE_URL`, `SECRET_KEY`, `APP_ENV`, `FRONTEND_ORIGIN`, `PUBLIC_FRONTEND_URL`, `COOKIE_SAMESITE`, `RESEND_API_KEY`, `EVENTOS_TOKEN`, `DB_POOL_SIZE`, `DB_MAX_OVERFLOW` |
+| Catálogos | `DATABASE_URL`, `IDENTIDAD_URL` |
+| Notificaciones y Auditoría | `DATABASE_URL`, `IDENTIDAD_URL`, `EVENTOS_TOKEN` |
+| Incidencias | `DATABASE_URL`, `SECRET_KEY`, `STORAGE_BACKEND=s3`, bucket y credenciales S3, `ANALISIS_IA_URL`, `ANALISIS_IA_CLAVE`, `EVIDENCIAS_TOKEN`, `EVENTOS_TOKEN`, `EVENTOS_ASINCRONOS=false` |
+| Asignaciones/flujo | `DATABASE_URL`, `SECRET_KEY`, bucket y credenciales S3, `EVIDENCIAS_TOKEN`, `EVENTOS_TOKEN` |
+| Evidencias | `AUTORIZACION_URL`, `EVIDENCIAS_TOKEN`, bucket y credenciales S3; sin URL SQL |
+| Gateway | URL de los siete servicios, `GATEWAY_TIMEOUT_CONEXION`, `GATEWAY_TIMEOUT_LECTURA` |
+| Frontend | ninguna: `vercel.json` reenvía `/api/*` al gateway |
 
-## GCP y AWS: trabajo del encargado
+Reglas: `SECRET_KEY` idéntica en Identidad, Incidencias y Flujo, que validan la sesión; `EVIDENCIAS_TOKEN` igual en Incidencias, Flujo y Evidencias; `EVENTOS_TOKEN` igual donde aparece. `APP_ENV=production`, `PUBLIC_FRONTEND_URL` con HTTPS y `FRONTEND_ORIGIN` con los orígenes exactos. Las claves se cargan como variables sensibles de Vercel y no llegan al navegador. Un `GET /health` es liveness, no comprueba dependencias.
 
-**GCP:** construir cada imagen con su Dockerfile; etiquetar con commit SHA, publicar en Artifact Registry y confirmar digest. Elegir Cloud Run por servicio o GKE si Kubernetes es requisito del curso. Configurar acceso privado entre Gateway y servicios, salida a Supabase/IA/Resend, Secret Manager, TLS y dominios. En GKE, preparar Deployment por servicio (réplicas y recursos), Service interno por puerto, ConfigMap para URL no secretas, Secret montado/inyección para credenciales, probes `/health`, rolling update y rollback por imagen. El frontend sirve estáticos con Nginx y proxifica `/api` al Gateway. Probar imágenes antes de abrir tráfico.
+## Despliegue en Vercel
 
-**AWS:** publicar imágenes etiquetadas en ECR y confirmar digest; elegir ECS/Fargate o EKS según presupuesto y demostración requerida. Usar IAM de mínimo privilegio para recuperar secretos de AWS Secrets Manager, red privada para servicios internos, entrada HTTPS mediante balanceador y salida controlada a Supabase, IA y Resend. La aplicación sigue usando **Supabase Storage S3**, no un bucket AWS adicional. No asumir que una plataforma respalda automáticamente a la otra: configurar URL y secretos de cada una.
+1. Crear un proyecto por servicio con su carpeta como raíz. Vercel detecta FastAPI por `requirements.txt` y `app/main.py`; el runtime es Python 3.12.
+2. Cargar las variables de cada proyecto (Settings → Environment Variables).
+3. Desplegar en este orden, porque cada uno necesita la URL de los anteriores: identidad, catálogos, notificaciones, auditoría, incidencias, flujo, evidencias, gateway y frontend.
+4. Asociar `www.urbancloudai.site` al proyecto del frontend; `urbancloudai.site` redirige a `www` con un 308.
 
-Para demostrar dos plataformas, registrar URL HTTPS de cada frontend/Gateway, imagen/digest, región, resultado de login y un flujo breve con evidencia privada, más logs/alertas propios de cada entorno. No se ha ejecutado ni publicado ninguna imagen desde esta fase.
+El despliegue se hizo con el CLI de Vercel desde cada carpeta, sin conectar el repositorio de Git, así que subir cambios a GitHub no redespliega. Los servicios crean la conexión a la base y los clientes HTTP la primera vez que los necesitan, sin depender del evento de arranque de FastAPI, que Vercel puede no ejecutar. Las funciones son efímeras: pocas conexiones por instancia (`DB_POOL_SIZE=1`, `DB_MAX_OVERFLOW=2` en identidad, incidencias y flujo; 2 más 3 en los demás) y ningún proceso en segundo plano.
 
-## Observabilidad, rendimiento y evidencias de Unidad III
+## Observabilidad
 
-Centralizar logs de Gateway y servicios con ID de solicitud, ruta, estado y duración, sin tokens ni datos personales. Medir CPU, RAM, latencia p50/p95 y tasa de errores 5xx; dashboard y alerta por tasa de fallos o disponibilidad. En GCP usar Cloud Logging/Monitoring y en AWS CloudWatch/alarms o equivalente. Guardar capturas con fecha, configuración de umbral y resultado; no atribuir métricas hasta medirlas.
-
-Repetir una prueba de carga controlada con conjunto sintético, tasa y duración fijadas, sin usar datos reales ni saturar el plan gratuito de Supabase/Resend/IA. Registrar herramienta, escenario, concurrencia, p95, errores, CPU/RAM y costo estimado. Entregar URLs GCP/AWS, logs, dashboard, alerta, prueba técnica, configuración y costo por plataforma. Todos esos datos quedan **pendientes del encargado**.
+Los registros de cada función están en el panel de Vercel, en Logs, y el plan Hobby los conserva una hora. Para evidencias de rendimiento y tiempos hay que medir en el momento: no se ha hecho una prueba de carga de la versión Web.
 
 ## Aceptación funcional y reversión
 
-Comprobar cinco roles: registro, verificación y login; reporte con foto y clasificación IA real; revisión humana del Operador; asignación y reasignación del Supervisor; atención/impedimento del Técnico; cierre, notificaciones, auditoría y acceso autorizado a foto privada. Probar 401, 403, 404, 409 y 419, CSRF, expiración de sesión, secreto fuera de imágenes y variables correctas por servicio. Probar que un usuario ajeno no lea la foto. Verificar objeto en Supabase Storage y registro en `uc_incidencias.evidencias_incidencia`.
+Comprobar los cinco roles: registro y acceso; reporte con foto y clasificación de IA real; revisión humana del Operador; asignación del Supervisor; atención del Técnico con foto; cierre, notificaciones, auditoría y acceso autorizado a la foto privada. Probar 401, 403, 404, CSRF y la expiración de sesión, y que un usuario ajeno no lea la foto.
 
-Ante fallo, detener despliegue/rolling update y volver al digest de imagen y configuración anterior; validar esquema antes de revertir una migración. Mantener respaldo y prueba de restauración de Supabase antes de cualquier SQL destructivo; los scripts 01–09 son para base nueva, no rollback de una base existente. Con `EVENTOS_ASINCRONOS=false` no afirmar que el despachador está activo; al activarlo, probar outbox, consumidores, reintentos e idempotencia. La copia histórica se conserva fuera de Git; un clon de `main` no la contiene.
+Para volver atrás un despliegue, en Vercel se puede promover el despliegue anterior del proyecto afectado (Deployments → Promote). Para volver al sitio anterior, el monolito, se mueven los dos dominios `.site` de `urbancloud-web-frontend` a `urban-cloud-py-rv36`. Mientras no se borren, las tablas viejas de `public` y el bucket `evidencias` siguen siendo el respaldo de ese sitio.
 
-## Pagos con Mercado Pago
+## Estado de esta entrega (22 de diciembre de 2026, versión 2.5.0)
 
-El administrador paga los planes desde **Mi plan**. Suscripciones crea una orden en la API de Orders de Mercado Pago con el precio leído de la tabla `planes`, la persona paga en Mercado Pago y el plan se activa cuando Suscripciones consulta la orden y está aprobada; además, Mercado Pago avisa a `/api/pagos/aviso` (webhook con firma `x-signature`, validada con `MP_WEBHOOK_SECRET`). Para que el aviso llegue hace falta una URL pública con HTTPS (`PUBLIC_FRONTEND_URL`). Antes de activar el cobro hay que ejecutar `08_pagos.sql` y crear los secretos `MP_ACCESS_TOKEN` y `MP_WEBHOOK_SECRET`; con `PAGOS_ACTIVOS=false` el cobro queda apagado. La orden lleva el correo y el nombre de quien paga, el nombre del comercio para el resumen de la tarjeta y los datos del ítem; en el entorno de pruebas de Mercado Pago solo se acepta un comprador de prueba, y `MP_CORREO_COMPRADOR` (opcional) fija su correo en lugar del de la persona que paga. Con credenciales reales se deja vacío. El sistema se probó con la credencial de prueba: no se cobra dinero real.
-
-## Estado de esta entrega (20 de diciembre de 2026, versión 2.5.0)
-
-- **Pruebas automáticas:** 156 pruebas de servicios aprobadas y 3 omitidas (piden PostgreSQL real); 178 de 178 en la interfaz.
-- **Base de datos:** los scripts 01 a 08 se ejecutaron en un PostgreSQL 18 vacío: 29 tablas, 39 claves foráneas y 8 roles. El script 03 crea también las cinco claves `INSTITUCION_*` del panel «Mi institución».
-- **GCP:** 7 servicios en Cloud Run (`us-west1`: interfaz, gateway, identidad, catálogos, incidencias, flujo y suscripciones) con imágenes en Artifact Registry; `https://urbancloudai.online/api/health` responde 200 con la versión 2.5.0. Permanece encendido hasta la calificación.
-- **AWS:** Notificaciones, Auditoría y Evidencias en ECS Express Mode (`us-east-2`), con imágenes construidas con CodeBuild y secretos cargados en AWS Secrets Manager. Permanecen encendidos hasta la calificación.
-- **Pruebas contra la nube:** 27 de 27 casos de error de la API y un recorrido por los cinco roles de 39 comprobaciones, correctos el 16 de diciembre; el recorrido entre las dos nubes (registro de una incidencia con foto y lectura de su evidencia) pasó 10 de 10 el 19 de diciembre.
-- **Pendiente o no probado:** `compose.yaml` no se validó con Docker en el equipo de desarrollo; los eventos asíncronos (`EVENTOS_ASINCRONOS=true`) no están activados; el correo real con Resend desde el despliegue final no se probó con una dirección real; el pago usa credencial de prueba.
+- **Pruebas automáticas:** 101 pruebas de servicios aprobadas y 3 omitidas (piden PostgreSQL real); 136 de 136 en la interfaz.
+- **Base de datos:** los scripts 01 a 06 corren en el Supabase del sitio anterior y `06_verificar` da `todo_correcto=true`.
+- **Despliegue:** los nueve proyectos de Vercel están en producción y `www.urbancloudai.site` sirve esta versión.
+- **Recorrido completo en Vercel:** 51 de 51 comprobaciones correctas con los cinco roles y la IA real, y las 32 pantallas de los cinco roles abren sin errores.
+- **Pendiente o no probado:** el correo real de Resend desde el despliegue final no se probó con una dirección real; el registro público de ciudadanos permite iniciar sesión sin verificar el correo; `compose.yaml` no se validó con Docker; los eventos asíncronos no están activados.
 - La integración a `main` requiere revisión de Pull Request; no hacer merge automático.
