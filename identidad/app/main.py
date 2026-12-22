@@ -1,4 +1,5 @@
 """API de Identidad y Usuarios compatible con el monolito actual."""
+# Se despliega desde Git en el proyecto de Vercel urbancloud-web-identidad.
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
