@@ -37,7 +37,9 @@ SELECT count(*) AS roles FROM pg_roles WHERE rolname IN (
 SELECT count(*) AS politicas FROM pg_policies WHERE schemaname LIKE 'uc_%' AND policyname LIKE 'p9_%';
 SELECT version_num FROM uc_integracion.alembic_version;
 SELECT n.nspname AS esquema,count(*) AS tablas FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE c.relkind='r' AND n.nspname LIKE 'uc_%' GROUP BY 1 ORDER BY 1;
-SELECT count(*) AS tablas_urbancloud_en_public FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind='r' AND c.relname IN ('roles', 'areas', 'categorias', 'prioridades', 'estados_incidencia', 'distritos', 'configuraciones_sistema', 'usuarios', 'tokens_correo', 'sesiones_renovacion', 'incidencias', 'validaciones_reporte', 'analisis_ia', 'evidencias_incidencia', 'historial_estados_incidencia', 'asignaciones_incidencia', 'actualizaciones_incidencia', 'seguidores_incidencia', 'idempotencia_incidencias', 'notificaciones_incidencia', 'auditorias', 'eventos_outbox', 'eventos_procesados', 'alembic_version');
+-- Informativo: en el proyecto del .site antiguo siguen sus 24 tablas en public hasta el paso final (se borran al terminar).
+-- No entra en todo_correcto: las tablas nuevas están en los esquemas uc_*.
+SELECT count(*) AS tablas_viejas_en_public_se_borran_al_final FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind='r' AND c.relname IN ('roles', 'areas', 'categorias', 'prioridades', 'estados_incidencia', 'distritos', 'configuraciones_sistema', 'usuarios', 'tokens_correo', 'sesiones_renovacion', 'incidencias', 'validaciones_reporte', 'analisis_ia', 'evidencias_incidencia', 'historial_estados_incidencia', 'asignaciones_incidencia', 'actualizaciones_incidencia', 'seguidores_incidencia', 'idempotencia_incidencias', 'notificaciones_incidencia', 'auditorias', 'eventos_outbox', 'eventos_procesados', 'alembic_version');
 
 WITH resumen AS (
  SELECT

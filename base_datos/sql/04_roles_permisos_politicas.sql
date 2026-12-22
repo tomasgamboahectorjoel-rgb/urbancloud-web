@@ -1,30 +1,28 @@
--- Ejecutar en SQL Editor. La última consulta devuelve claves generadas una sola vez.
+-- Ejecutar en SQL Editor. Crea los siete roles, o reutiliza los que ya existan con una clave nueva.
+-- La última consulta devuelve claves generadas una sola vez.
 -- Copiar cada clave a un gestor seguro y construir siete DATABASE_URL en .env.
 -- No guardar el resultado en Git. Los roles no heredan privilegios.
 BEGIN;
 CREATE TEMP TABLE claves_uc_fase9 (rol text PRIMARY KEY, clave text NOT NULL);
 DO $$ DECLARE r text; p text; BEGIN
- r := 'uc_identidad_app'; p := replace(gen_random_uuid()::text, '-', '') || replace(gen_random_uuid()::text, '-', '');
- EXECUTE format('CREATE ROLE %I LOGIN NOINHERIT NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE PASSWORD %L',r,p);
- INSERT INTO claves_uc_fase9 VALUES(r,p);
- r := 'uc_catalogos_app'; p := replace(gen_random_uuid()::text, '-', '') || replace(gen_random_uuid()::text, '-', '');
- EXECUTE format('CREATE ROLE %I LOGIN NOINHERIT NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE PASSWORD %L',r,p);
- INSERT INTO claves_uc_fase9 VALUES(r,p);
- r := 'uc_incidencias_app'; p := replace(gen_random_uuid()::text, '-', '') || replace(gen_random_uuid()::text, '-', '');
- EXECUTE format('CREATE ROLE %I LOGIN NOINHERIT NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE PASSWORD %L',r,p);
- INSERT INTO claves_uc_fase9 VALUES(r,p);
- r := 'uc_flujo_ro'; p := replace(gen_random_uuid()::text, '-', '') || replace(gen_random_uuid()::text, '-', '');
- EXECUTE format('CREATE ROLE %I LOGIN NOINHERIT NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE PASSWORD %L',r,p);
- INSERT INTO claves_uc_fase9 VALUES(r,p);
- r := 'uc_notificaciones_app'; p := replace(gen_random_uuid()::text, '-', '') || replace(gen_random_uuid()::text, '-', '');
- EXECUTE format('CREATE ROLE %I LOGIN NOINHERIT NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE PASSWORD %L',r,p);
- INSERT INTO claves_uc_fase9 VALUES(r,p);
- r := 'uc_auditoria_app'; p := replace(gen_random_uuid()::text, '-', '') || replace(gen_random_uuid()::text, '-', '');
- EXECUTE format('CREATE ROLE %I LOGIN NOINHERIT NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE PASSWORD %L',r,p);
- INSERT INTO claves_uc_fase9 VALUES(r,p);
- r := 'uc_eventos_worker'; p := replace(gen_random_uuid()::text, '-', '') || replace(gen_random_uuid()::text, '-', '');
- EXECUTE format('CREATE ROLE %I LOGIN NOINHERIT NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE PASSWORD %L',r,p);
- INSERT INTO claves_uc_fase9 VALUES(r,p);
+ -- Si el rol ya existe (en el proyecto del .site antiguo hay siete de un intento anterior), se le pone una clave nueva
+ -- y se vuelven a fijar sus atributos; si no existe, se crea. En los dos casos la clave sale en la última consulta.
+ FOREACH r IN ARRAY ARRAY['uc_identidad_app', 'uc_catalogos_app', 'uc_incidencias_app', 'uc_flujo_ro', 'uc_notificaciones_app', 'uc_auditoria_app', 'uc_eventos_worker'] LOOP
+  p := replace(gen_random_uuid()::text, '-', '') || replace(gen_random_uuid()::text, '-', '');
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r) THEN
+   -- Sin NOSUPERUSER: en Supabase `postgres` no es superusuario y PostgreSQL rechaza esa cláusula aunque el rol ya no lo sea.
+   EXECUTE format('ALTER ROLE %I LOGIN NOINHERIT NOBYPASSRLS NOCREATEDB NOCREATEROLE PASSWORD %L', r, p);
+  ELSE
+   EXECUTE format('CREATE ROLE %I LOGIN NOINHERIT NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE PASSWORD %L', r, p);
+  END IF;
+  INSERT INTO claves_uc_fase9 VALUES (r, p);
+ END LOOP;
+ -- Los roles ya existentes podían tener permisos sobre las tablas viejas de public (datos personales del .site antiguo).
+ -- Estos servicios no las usan: se les quitan.
+ FOREACH r IN ARRAY ARRAY['uc_identidad_app', 'uc_catalogos_app', 'uc_incidencias_app', 'uc_flujo_ro', 'uc_notificaciones_app', 'uc_auditoria_app', 'uc_eventos_worker'] LOOP
+  EXECUTE format('REVOKE ALL ON ALL TABLES IN SCHEMA public FROM %I', r);
+  EXECUTE format('REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM %I', r);
+ END LOOP;
 END $$;
 GRANT USAGE ON SCHEMA uc_auditoria TO uc_identidad_app;
 GRANT USAGE ON SCHEMA uc_catalogos TO uc_identidad_app;

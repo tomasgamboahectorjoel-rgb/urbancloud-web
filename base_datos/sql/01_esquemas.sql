@@ -1,13 +1,10 @@
--- Proyecto Supabase NUEVO. Ejecutar solo en una base sin tablas UrbanCloudAI.
+-- Versión Web. Ejecutar en una base sin esquemas uc_.
+-- En el Supabase del .site anterior las tablas del monolito viven en public y se dejan como están:
+-- los esquemas uc_ conviven con ellas y solo se borran las de public cuando la Web ya funciona.
 BEGIN;
 DO $$ BEGIN
- IF EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
-            WHERE n.nspname='public' AND c.relkind='r' AND c.relname IN
-            ('usuarios','incidencias','roles','alembic_version')) THEN
-   RAISE EXCEPTION 'Hay tablas UrbanCloudAI en public: no usar sobre el proyecto anterior';
- END IF;
  IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname LIKE 'uc_%') THEN
-   RAISE EXCEPTION 'Ya hay esquemas uc_: se requiere un proyecto nuevo vacío';
+   RAISE EXCEPTION 'Ya hay esquemas uc_: se requiere una base sin ellos';
  END IF;
 END $$;
 CREATE SCHEMA uc_identidad;
