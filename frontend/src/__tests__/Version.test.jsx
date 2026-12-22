@@ -7,7 +7,6 @@ import paquete from '../../package.json';
 
 const sesion = vi.hoisted(() => ({ usuario: null, cargando: false, iniciar: vi.fn(), registrar: vi.fn() }));
 
-vi.mock('../servicios/servicioDatos', () => ({ servicioDatos: { planes: vi.fn().mockResolvedValue({ planes: [] }) } }));
 vi.mock('../contexto/Sesion', () => ({
   usarSesion: () => sesion,
   rutasPorRol: { Ciudadano: '/ciudadano', Operador: '/operador', Administrador: '/administrador' },

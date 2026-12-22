@@ -2,17 +2,15 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 import { KeyRound, Plus, SlidersHorizontal, UserCheck, UserX } from 'lucide-react';
 import { Aviso, Encabezado, Estado, TarjetasResumen } from '../componentes/Estado';
+import { BotonExportar } from '../componentes/BotonExportar';
 import { Paginacion } from '../componentes/Paginacion';
 import { INSTITUCION_INICIAL, usarInstitucion } from '../contexto/Institucion';
 import { usarDatos } from '../hooks/usarDatos';
 import { servicioDatos } from '../servicios/servicioDatos';
 import { fecha } from '../utilidades/formato';
-import { conHabilitacion } from '../utilidades/habilitacion';
-import { BotonExportar, FuncionBloqueada, incluye, usarFunciones } from './Planes';
 
 export function PanelAdministrador() {
   const { datos, cargando, error, recargar } = usarDatos(servicioDatos.resumen, []);
-  const funciones = usarFunciones();
   return <><Encabezado seccion="ADMINISTRADOR" titulo="Administración"
     descripcion="Usuarios, configuración y trazabilidad del sistema." />
     <Estado cargando={cargando} error={error} alReintentar={recargar}>
@@ -30,12 +28,9 @@ export function PanelAdministrador() {
         <Link to="/administrador/usuarios" className="btn btn-primary">Administrar usuarios</Link></section>
         <section className="tarjeta padding"><h2>Auditoría</h2><p className="descripcion">Consulta las decisiones y cambios registrados.</p>
           <Link to="/administrador/auditoria" className="btn btn-secondary">Ver auditoría</Link></section>
-        <section className="tarjeta padding"><h2>Mi plan</h2>
-          <p className="descripcion">{funciones ? `Plan ${funciones.nombre}. ` : ''}Revisa tu plan, el uso del mes y cámbialo cuando lo necesites.</p>
-          <Link to="/administrador/plan" className="btn btn-secondary">Ver mi plan</Link></section>
         <section className="tarjeta padding"><h2>Exportar incidencias</h2>
           <p className="descripcion">Descarga las incidencias registradas en un archivo CSV.</p>
-          <BotonExportar funcion="exportar_incidencias" funciones={funciones} archivo="incidencias.csv"
+          <BotonExportar archivo="incidencias.csv"
             etiqueta="Exportar incidencias (CSV)" descargar={servicioDatos.exportarIncidencias} /></section></div>
     </Estado></>;
 }
@@ -173,18 +168,7 @@ export function UsuariosAdministrador() {
 }
 
 export function ConfiguracionAdministrador() {
-  const funciones = usarFunciones();
-  if (!incluye(funciones, 'configuracion')) {
-    return <><Encabezado seccion="ADMINISTRADOR" titulo="Configuración" />
-      <FuncionBloqueada funcion="configuracion" titulo="Configuración avanzada" /></>;
-  }
-  return <ConfiguracionDisponible />;
-}
-
-function ConfiguracionDisponible() {
-  const [habilitando, establecerHabilitando] = useState(false);
-  const { datos, cargando, error, recargar } = usarDatos(
-    () => conHabilitacion(servicioDatos.configuracion, establecerHabilitando), []);
+  const { datos, cargando, error, recargar } = usarDatos(servicioDatos.configuracion, []);
   const [valores, establecerValores] = useState(null);
   const [mensaje, establecerMensaje] = useState('');
   const base = valores || {
@@ -197,7 +181,7 @@ function ConfiguracionDisponible() {
     catch (fallo) { establecerMensaje(fallo.message); }
   }
   return <><Encabezado seccion="ADMINISTRADOR" titulo="Configuración" />
-    <Aviso mensaje={mensaje} /><Estado cargando={cargando} error={error} alReintentar={recargar} habilitando={habilitando}>
+    <Aviso mensaje={mensaje} /><Estado cargando={cargando} error={error} alReintentar={recargar}>
       <div className="distribucion"><section className="tarjeta padding"><h2>Reglas del sistema</h2>
         <form className="formulario" onSubmit={guardar}><label className="campo"><span>Umbral de confianza IA (%)</span>
           <input type="number" min="0" max="100" value={base.umbral_confianza_ia}
@@ -212,23 +196,12 @@ function ConfiguracionDisponible() {
 }
 
 export function AuditoriaAdministrador() {
-  const funciones = usarFunciones();
-  if (!incluye(funciones, 'auditoria')) {
-    return <><Encabezado seccion="ADMINISTRADOR" titulo="Auditoría" />
-      <FuncionBloqueada funcion="auditoria" titulo="Consulta de auditoría" /></>;
-  }
-  return <AuditoriaDisponible funciones={funciones} />;
-}
-
-function AuditoriaDisponible({ funciones }) {
   const [pagina, establecerPagina] = useState(1);
-  const [habilitando, establecerHabilitando] = useState(false);
-  const { datos, cargando, error, recargar } = usarDatos(
-    () => conHabilitacion(() => servicioDatos.auditoria(pagina), establecerHabilitando), [pagina]);
+  const { datos, cargando, error, recargar } = usarDatos(() => servicioDatos.auditoria(pagina), [pagina]);
   return <><Encabezado seccion="ADMINISTRADOR" titulo="Auditoría" accion={
-    <BotonExportar funcion="exportar_auditoria" funciones={funciones} archivo="auditoria.csv"
+    <BotonExportar archivo="auditoria.csv"
       etiqueta="Exportar auditoría (CSV)" descargar={servicioDatos.exportarAuditoria} />} />
-    <Estado cargando={cargando} error={error} alReintentar={recargar} habilitando={habilitando}>
+    <Estado cargando={cargando} error={error} alReintentar={recargar}>
       <div className="tarjeta tabla-contenedor"><table><thead><tr><th>Momento</th><th>Acción</th><th>Responsable</th><th>Incidencia</th><th>Detalle</th></tr></thead>
         <tbody>{datos?.data?.map((item) => <tr key={item.id}><td>{fecha(item.fecha)}</td><td>{item.accion}</td>
           <td>{item.responsable || 'Sistema'}</td><td>{item.incidencia || '—'}</td>
@@ -239,7 +212,7 @@ function AuditoriaDisponible({ funciones }) {
 
 const SECCIONES_INSTITUCION = [
   ['Identidad', 'Cómo se llama la institución dentro de la plataforma.', [
-    ['nombre', 'Nombre oficial', { requerido: true, minimo: 3, maximo: 120, ayuda: 'Aparece en las constancias de pago.' }],
+    ['nombre', 'Nombre oficial', { requerido: true, minimo: 3, maximo: 120, ayuda: 'Aparece en la información de la institución.' }],
     ['nombre_corto', 'Nombre corto', { requerido: true, minimo: 2, maximo: 60, ayuda: 'Aparece en el menú lateral y en el mapa.' }],
   ]],
   ['Contacto', 'Los datos que ven las personas ciudadanas en el botón «?» de la barra superior.', [
@@ -271,17 +244,13 @@ function VistaPreviaInstitucion({ datos }) {
       <p>{datos.nombre}</p>
       {contacto && <p>{contacto}</p>}
       <p>{datos.correo}</p></div>
-    <div className="previa-bloque"><small>Constancia de pago</small>
-      <p><strong>Institución:</strong> {datos.nombre}</p></div>
   </section>;
 }
 
 /** «Mi institución»: el administrador corrige los datos que la plataforma muestra de su institución. */
 export function InstitucionAdministrador() {
   const { establecer } = usarInstitucion();
-  const [habilitando, establecerHabilitando] = useState(false);
-  const { datos, cargando, error, recargar } = usarDatos(
-    () => conHabilitacion(servicioDatos.institucion, establecerHabilitando), []);
+  const { datos, cargando, error, recargar } = usarDatos(servicioDatos.institucion, []);
   const [valores, establecerValores] = useState(null);
   const [mensaje, establecerMensaje] = useState('');
   const [guardando, establecerGuardando] = useState(false);
@@ -304,7 +273,7 @@ export function InstitucionAdministrador() {
   return <><Encabezado seccion="ADMINISTRADOR" titulo="Mi institución"
     descripcion="Los datos de tu institución que la plataforma muestra a la ciudadanía." />
     <Aviso mensaje={mensaje} />
-    <Estado cargando={cargando} error={error} alReintentar={recargar} habilitando={habilitando}>
+    <Estado cargando={cargando} error={error} alReintentar={recargar}>
       <div className="distribucion">
         <form className="formulario" onSubmit={guardar}>
           {SECCIONES_INSTITUCION.map(([titulo, descripcion, campos]) =>

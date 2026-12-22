@@ -19,6 +19,8 @@ from app.servicios.ia import ErrorIntegracionIA, analizar
 from app.servicios.notificaciones import notificar_evento
 
 LIMITE_IMAGEN = 3 * 1024 * 1024
+# Vercel rechaza peticiones de más de 4,5 MB: la foto del técnico no puede pasar de 4 MiB.
+LIMITE_FOTO_TECNICO = 4 * 1024 * 1024
 PLAZOS_HORAS = {"Alta": 24, "Media": 72, "Baja": 168}
 
 

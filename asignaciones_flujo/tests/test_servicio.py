@@ -189,23 +189,7 @@ def test_detalle_reasignado_distingue_antiguo_asignado_de_tercero(entorno):
     assert client.get(f"/tecnico/tareas/{iid}").status_code == 200
 
 
-# ---- Planes de suscripción: exportar incidencias ---------------------------
-
-def _con_plan(monkeypatch, funciones, caido=False):
-    import httpx
-    from app.servicios import planes
-
-    def atender(_peticion):
-        if caido:
-            raise httpx.ConnectError("sin conexión")
-        return httpx.Response(200, json={"plan": {"funciones": funciones}})
-
-    monkeypatch.setenv("SUSCRIPCIONES_URL", "http://suscripciones.test")
-    monkeypatch.setenv("EVENTOS_TOKEN", "token-de-prueba")
-    ajustes.cache_clear()
-    planes.olvidar()
-    monkeypatch.setattr(planes, "_TRANSPORTE", httpx.MockTransport(atender))
-
+# ---- Exportar incidencias --------------------------------------------------
 
 def _incidencia(fabrica, users, titulo="Poste apagado"):
     with fabrica() as db:
@@ -215,16 +199,10 @@ def _incidencia(fabrica, users, titulo="Poste apagado"):
         db.commit()
 
 
-def test_exportar_incidencias_depende_de_la_funcion_del_plan(entorno, monkeypatch):
+def test_exportar_incidencias_solo_para_administracion_y_supervision(entorno):
     client, fabrica, users, sessions, _ = entorno
     _incidencia(fabrica, users, titulo="=SUMA(1;1)")
-    _con_plan(monkeypatch, {"exportar_incidencias": False})
     actor(client, "admin", users, sessions)
-    respuesta = client.get("/administracion/incidencias/exportar")
-    assert respuesta.status_code == 403
-    assert "plan actual no incluye" in respuesta.json()["mensaje"]
-
-    _con_plan(monkeypatch, {"exportar_incidencias": True})
     respuesta = client.get("/administracion/incidencias/exportar")
     assert respuesta.status_code == 200
     assert respuesta.headers["content-type"].startswith("text/csv")
@@ -237,10 +215,3 @@ def test_exportar_incidencias_depende_de_la_funcion_del_plan(entorno, monkeypatc
     assert client.get("/administracion/incidencias/exportar").status_code == 200
     actor(client, "ana", users, sessions)
     assert client.get("/administracion/incidencias/exportar").status_code == 403
-
-
-def test_exportar_sin_conocer_el_plan_no_concede_la_funcion(entorno, monkeypatch):
-    client, _, users, sessions, _ = entorno
-    _con_plan(monkeypatch, {}, caido=True)
-    actor(client, "admin", users, sessions)
-    assert client.get("/administracion/incidencias/exportar").status_code == 503

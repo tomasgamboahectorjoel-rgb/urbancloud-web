@@ -202,9 +202,7 @@ export function PaginaAcceso({ registro = false }) {
         {!registro && (
           <>
             <h2 id="acceso-titulo">Iniciar sesión</h2>
-            <p className="acceso-descripcion">{ubicacion.state?.desde?.startsWith('/administrador/plan')
-              ? 'Ingresa con la cuenta del administrador para contratar el plan.'
-              : 'Ingresa para continuar con tus incidencias.'}</p>
+            <p className="acceso-descripcion">Ingresa para continuar con tus incidencias.</p>
             <Aviso mensaje={ubicacion.state?.mensaje} tipo="exito" />
             <Aviso mensaje={error} tipo="error" />
             <form onSubmit={ingresar} className="formulario acceso-campos" noValidate>

@@ -32,7 +32,6 @@ def cliente():
         identidad_url="http://identidad:8006",
         incidencias_url="http://incidencias:8007",
         flujo_url="http://flujo:8008",
-        suscripciones_url="http://suscripciones:8009",
     )
     with TestClient(crear_app(config, httpx.ASGITransport(app=destinos))) as sesion:
         yield sesion
@@ -50,14 +49,6 @@ def cliente():
     ("GET", "/administracion/auditoria", "auditoria"),
     ("GET", "/administracion/auditoria/exportar", "auditoria"),
     ("GET", "/administracion/incidencias/exportar", "flujo"),
-    ("GET", "/planes", "suscripciones"),
-    ("GET", "/suscripcion", "suscripciones"),
-    ("GET", "/suscripcion/funciones", "suscripciones"),
-    ("PATCH", "/suscripcion", "suscripciones"),
-    ("GET", "/suscripcion/pagos", "suscripciones"),
-    ("POST", "/suscripcion/pagos", "suscripciones"),
-    ("POST", "/suscripcion/pagos/00000000-0000-0000-0000-000000000001/verificar", "suscripciones"),
-    ("POST", "/pagos/aviso", "suscripciones"),
     ("GET", "/dashboard", "identidad"),
     ("POST", "/login", "identidad"),
     ("GET", "/incidencias", "incidencias"),
@@ -77,31 +68,16 @@ def test_enrutamiento_sin_monolito(cliente, metodo, ruta, origen):
 
 
 @pytest.mark.parametrize(("metodo", "ruta"), [
-    ("GET", "/interno/plan"), ("POST", "/interno/uso"), ("POST", "/suscripcion"),
-    ("DELETE", "/suscripcion"), ("GET", "/pagos/aviso"), ("DELETE", "/suscripcion/pagos"),
-    ("POST", "/suscripcion/pagos/otro/verificar"),
+    ("GET", "/planes"), ("GET", "/suscripcion"), ("GET", "/suscripcion/funciones"),
+    ("PATCH", "/suscripcion"), ("GET", "/suscripcion/pagos"), ("POST", "/suscripcion/pagos"),
+    ("POST", "/suscripcion/pagos/00000000-0000-0000-0000-000000000001/verificar"),
+    ("POST", "/pagos/aviso"), ("GET", "/interno/plan"), ("POST", "/interno/uso"),
 ])
-def test_rutas_internas_de_suscripciones_no_se_exponen(cliente, metodo, ruta):
+def test_la_version_web_no_tiene_planes_ni_pagos(cliente, metodo, ruta):
+    """Planes, suscripciones y pagos no existen en la versión Web: el gateway responde 404."""
     assert cliente.request(metodo, ruta).status_code == 404
 
 
 def test_ruta_desconocida_devuelve_404(cliente):
     respuesta = cliente.get("/ruta-desconocida")
     assert respuesta.status_code == 404
-
-
-def test_el_aviso_de_pago_conserva_firma_y_consulta():
-    """La firma se calcula con data.id y x-request-id: el gateway no puede tocarlos."""
-    destinos = FastAPI()
-
-    @destinos.post("/pagos/aviso")
-    async def eco(solicitud: Request):
-        return {"data_id": solicitud.query_params.get("data.id"),
-                "firma": solicitud.headers.get("x-signature"),
-                "pedido": solicitud.headers.get("x-request-id")}
-
-    config = Configuracion(1, 1, suscripciones_url="http://suscripciones:8009")
-    with TestClient(crear_app(config, httpx.ASGITransport(app=destinos))) as sesion:
-        respuesta = sesion.post("/pagos/aviso?data.id=123&type=payment",
-                                headers={"x-signature": "ts=1,v1=abc", "x-request-id": "p-1"})
-    assert respuesta.json() == {"data_id": "123", "firma": "ts=1,v1=abc", "pedido": "p-1"}

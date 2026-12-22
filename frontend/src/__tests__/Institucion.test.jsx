@@ -2,12 +2,11 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { InstitucionAdministrador } from '../paginas/Administrador';
-import { PaginaConstancia } from '../paginas/Constancia';
 import { Marca } from '../componentes/Marca';
 import { InformacionInstitucion } from '../paginas/InformacionInstitucion';
 import { ProveedorInstitucion } from '../contexto/Institucion';
 
-const servicios = vi.hoisted(() => ({ institucion: vi.fn(), guardarInstitucion: vi.fn(), pagos: vi.fn() }));
+const servicios = vi.hoisted(() => ({ institucion: vi.fn(), guardarInstitucion: vi.fn() }));
 const http = vi.hoisted(() => ({ obtener: vi.fn() }));
 
 vi.mock('../servicios/servicioDatos', () => ({ servicioDatos: servicios }));
@@ -22,10 +21,6 @@ beforeEach(() => {
   servicios.institucion.mockReset().mockResolvedValue(COMPLETA);
   servicios.guardarInstitucion.mockReset().mockImplementation(async (datos) => datos);
   http.obtener.mockReset().mockResolvedValue(COMPLETA);
-  servicios.pagos.mockReset().mockResolvedValue({ pagos: [{
-    id: 'abcdef12-0000-0000-0000-000000000000', estado: 'APROBADO', monto: 199, fecha: '2026-12-19T15:00:00Z',
-    vence_en: '2027-01-18T15:00:00Z', periodo: 'mensual', nombre: 'Municipal', medio: 'credit_card:master', operacion: '123',
-  }] });
 });
 
 it('muestra los datos actuales y una vista previa que sigue lo que se escribe', async () => {
@@ -68,13 +63,6 @@ it('sin conexión la marca conserva los valores iniciales', async () => {
   render(<ProveedorInstitucion><Marca /></ProveedorInstitucion>);
   await waitFor(() => expect(http.obtener).toHaveBeenCalled());
   expect(screen.getByText('Nuevo Chimbote')).toBeTruthy();
-});
-
-it('la constancia indica a qué institución corresponde', async () => {
-  render(<MemoryRouter initialEntries={['/constancia/abcdef12-0000-0000-0000-000000000000']}>
-    <ProveedorInstitucion><Routes><Route path="/constancia/:id" element={<PaginaConstancia />} /></Routes></ProveedorInstitucion>
-  </MemoryRouter>);
-  expect((await screen.findAllByText('Municipalidad Distrital de Prueba')).length).toBeGreaterThan(0);
 });
 
 it('la vista de información muestra solo los datos que la institución completó y permite volver', async () => {

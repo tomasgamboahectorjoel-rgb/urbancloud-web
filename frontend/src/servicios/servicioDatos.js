@@ -38,13 +38,6 @@ export const servicioDatos = {
   configuracion: () => servicioHttp.obtener('/administracion/configuracion'),
   guardarConfiguracion: (datos) => servicioHttp.cambiar('/administracion/configuracion', datos),
   auditoria: (pagina = 1) => servicioHttp.obtener(`/administracion/auditoria?page=${pagina}`),
-  planes: () => servicioHttp.obtener('/planes'),
-  suscripcion: () => servicioHttp.obtener('/suscripcion'),
-  funciones: () => servicioHttp.obtener('/suscripcion/funciones'),
-  cambiarPlan: (plan) => servicioHttp.cambiar('/suscripcion', { plan }),
-  pagos: () => servicioHttp.obtener('/suscripcion/pagos'),
-  crearPago: (plan, periodo) => servicioHttp.publicar('/suscripcion/pagos', { plan, periodo }),
-  verificarPago: (id) => servicioHttp.publicar(`/suscripcion/pagos/${encodeURIComponent(id)}/verificar`, {}),
   exportarIncidencias: () => servicioHttp.descargar('/administracion/incidencias/exportar'),
   exportarAuditoria: () => servicioHttp.descargar('/administracion/auditoria/exportar'),
 };

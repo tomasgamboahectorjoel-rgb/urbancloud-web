@@ -1,4 +1,4 @@
-"""Exportación de incidencias en CSV, condicionada a la función «exportar_incidencias» del plan."""
+"""Exportación de incidencias en CSV para administradores y supervisores."""
 
 import csv
 import io
@@ -13,7 +13,6 @@ from app.modelos.dominio import (
     Area, Categoria, Distrito, EstadoIncidencia, Incidencia, Prioridad,
 )
 from app.seguridad.sesiones import exigir_rol
-from app.servicios import planes
 
 router = APIRouter(prefix="/administracion",
                    dependencies=[Depends(exigir_rol("Administrador", "Supervisor"))])
@@ -33,7 +32,6 @@ def _celda(valor) -> str:
 @router.get("/incidencias/exportar")
 def exportar(estado: str | None = Query(default=None, max_length=50),
              db: Session = Depends(sesion_bd)):
-    planes.exigir_funcion("exportar_incidencias")
     consulta = (select(Incidencia.codigo, Incidencia.titulo, EstadoIncidencia.nombre,
                        Categoria.nombre, Prioridad.nombre, Area.nombre, Distrito.nombre,
                        Incidencia.direccion, Incidencia.created_at, Incidencia.fecha_limite)

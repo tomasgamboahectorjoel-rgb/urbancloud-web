@@ -13,7 +13,7 @@ from app.modelos.dominio import (
     Prioridad, Rol, Usuario, ahora,
 )
 from app.servicios.almacenamiento import almacenamiento
-from app.servicios.incidencias import PLAZOS_HORAS, validar_imagen
+from app.servicios.incidencias import LIMITE_FOTO_TECNICO, PLAZOS_HORAS, validar_imagen
 from app.servicios.notificaciones import notificar_evento
 
 
@@ -165,7 +165,7 @@ def actualizar_tarea(db: Session, identificador: uuid.UUID, tecnico: Usuario,
     ruta = None
     disco = almacenamiento()
     if foto is not None:
-        extension = validar_imagen(foto, mime or "", webp=True, limite=5 * 1024 * 1024)
+        extension = validar_imagen(foto, mime or "", webp=True, limite=LIMITE_FOTO_TECNICO)
         ruta = f"atenciones/{ahora():%Y/%m}/{uuid.uuid4()}.{extension}"
         disco.guardar(ruta, foto, mime or "")
     try:

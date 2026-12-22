@@ -284,36 +284,10 @@ def test_clave_de_idempotencia_devuelve_mismo_reporte_sin_duplicarlo(entorno, mo
     assert other.status_code == 409
 
 
-# ---- Planes de suscripción -------------------------------------------------
+# ---- Nivel de IA y límite de envíos ----------------------------------------
 
-def _con_planes(monkeypatch, nivel="intermedio", caido=False):
-    """Simula el servicio de suscripciones y devuelve la lista de llamadas recibidas."""
-    import httpx
-    from app.servicios import planes
-
-    llamadas = []
-
-    def atender(peticion):
-        llamadas.append((peticion.method, peticion.url.path))
-        if caido:
-            raise httpx.ConnectError("sin conexión")
-        if peticion.url.path == "/interno/plan":
-            return httpx.Response(200, json={
-                "plan": {"codigo": "municipal", "nivel_ia": nivel, "limites": {}, "funciones": {}},
-                "uso": {"periodo": "2026-12", "reportes": 0}})
-        return httpx.Response(200, json={"reportes": 1})
-
-    monkeypatch.setenv("SUSCRIPCIONES_URL", "http://suscripciones.test")
-    monkeypatch.setenv("EVENTOS_TOKEN", "token-de-prueba")
-    ajustes.cache_clear()
-    planes.olvidar()
-    monkeypatch.setattr(planes, "_TRANSPORTE", httpx.MockTransport(atender))
-    return llamadas
-
-
-def test_el_plan_define_el_nivel_de_ia_y_cuenta_el_uso(entorno, monkeypatch):
+def test_la_ia_siempre_se_consulta_con_nivel_basico(entorno, monkeypatch):
     client, fabrica, users, sessions, _ = entorno
-    llamadas = _con_planes(monkeypatch, nivel="avanzado")
     recibido = []
 
     def ia(*args):
@@ -323,26 +297,10 @@ def test_el_plan_define_el_nivel_de_ia_y_cuenta_el_uso(entorno, monkeypatch):
     monkeypatch.setattr("app.servicios.incidencias.analizar", ia)
     headers = actor(client, "ana", users, sessions)
     assert crear(client, headers).status_code == 201
-    assert recibido == ["avanzado"]
-    assert ("POST", "/interno/uso") in llamadas
+    assert recibido == ["basico"]
 
 
-def test_si_suscripciones_no_responde_el_ciudadano_sigue_reportando(entorno, monkeypatch):
-    client, fabrica, users, sessions, _ = entorno
-    _con_planes(monkeypatch, caido=True)
-    recibido = []
-
-    def ia(*args):
-        recibido.append(args[3])
-        return ia_valida()
-
-    monkeypatch.setattr("app.servicios.incidencias.analizar", ia)
-    headers = actor(client, "ana", users, sessions)
-    assert crear(client, headers).status_code == 201
-    assert recibido == [None]   # sin plan conocido el clasificador usa su modelo por defecto
-
-
-def test_limite_de_envios_por_hora_es_igual_en_todos_los_planes(entorno, monkeypatch):
+def test_limite_de_envios_por_hora(entorno, monkeypatch):
     client, fabrica, users, sessions, _ = entorno
     monkeypatch.setenv("REPORTES_POR_HORA", "2")
     ajustes.cache_clear()

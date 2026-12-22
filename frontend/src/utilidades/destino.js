@@ -1,8 +1,6 @@
 import { rutasPorRol } from '../contexto/Sesion';
 
-/** Tras iniciar sesión: el administrador que venía a ver o contratar un plan vuelve a esa pantalla. */
-export function destinoTrasEntrar(usuario, estado) {
-  const desde = estado?.desde;
-  if (usuario.rol === 'Administrador' && desde?.startsWith('/administrador/plan')) return desde;
+/** Tras iniciar sesión cada rol entra a su propio panel. */
+export function destinoTrasEntrar(usuario) {
   return rutasPorRol[usuario.rol];
 }

@@ -17,12 +17,15 @@ from app.modelos.dominio import (
 from app.configuracion.ajustes import ajustes
 from app.servicios.almacenamiento import almacenamiento
 from app.servicios.ia import ErrorIntegracionIA, analizar
-from app.servicios import planes
 from app.servicios.idempotencia import preparar, registrar
 from app.servicios.notificaciones import notificar_evento
 
 LIMITE_IMAGEN = 3 * 1024 * 1024
+# Vercel rechaza peticiones de más de 4,5 MB: la foto del técnico no puede pasar de 4 MiB.
+LIMITE_FOTO_TECNICO = 4 * 1024 * 1024
 PLAZOS_HORAS = {"Alta": 24, "Media": 72, "Baja": 168}
+# La versión Web no tiene planes: el clasificador siempre usa el modelo de nivel básico.
+NIVEL_IA = "basico"
 
 
 def validar_imagen(contenido: bytes, mime: str, *, webp: bool = False,
@@ -62,7 +65,7 @@ def _codigo_siguiente(db: Session) -> str:
 
 
 def _limitar_envios(db: Session, ciudadano_id: int) -> None:
-    """Freno anti abuso, igual en todos los planes: envíos analizados por ciudadano en la última hora."""
+    """Freno anti abuso: envíos analizados por ciudadano en la última hora."""
     enviados = db.scalar(select(func.count()).select_from(ValidacionReporte).where(
         ValidacionReporte.ciudadano_id == ciudadano_id,
         ValidacionReporte.created_at >= ahora() - timedelta(hours=1)))
@@ -86,8 +89,7 @@ def crear_reporte(db: Session, ciudadano: Usuario, datos: dict, foto: bytes, mim
     disco = almacenamiento()
     disco.guardar(ruta, foto, mime)
     try:
-        respuesta = analizar_ia(foto, datos["titulo"], datos["descripcion"], planes.nivel_ia())
-        planes.registrar_uso()
+        respuesta = analizar_ia(foto, datos["titulo"], datos["descripcion"], NIVEL_IA)
         if not respuesta["valido"]:
             db.add(ValidacionReporte(ciudadano_id=ciudadano.id, incidencia_id=None,
                                      titulo=datos["titulo"], descripcion=datos["descripcion"],

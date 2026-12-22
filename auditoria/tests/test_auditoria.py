@@ -79,45 +79,30 @@ def test_evento_solo_interno_y_sin_duplicados(entorno):
         assert len(db.execute(procesados.select()).all()) == 1
 
 
-# ---- Planes de suscripción -------------------------------------------------
+# ---- Consulta y exportación (solo administrador, sin planes) ----------------
 
-def _con_plan(entorno_motor, funciones, caido=False):
+def _cliente_admin(entorno_motor):
     def identidad(_solicitud):
         return httpx.Response(200, json={"usuario": {"id": 1, "rol": "Administrador"}})
 
-    def suscripciones(_solicitud):
-        if caido:
-            raise httpx.ConnectError("sin conexión")
-        return httpx.Response(200, json={"plan": {"funciones": funciones}})
-
-    config = Configuracion("sqlite://", "http://monolito.interno", "secreto-prueba",
-                           "http://suscripciones:8009")
-    return TestClient(crear_app(config, httpx.MockTransport(identidad), entorno_motor,
-                                httpx.MockTransport(suscripciones)))
+    config = Configuracion("sqlite://", "http://monolito.interno", "secreto-prueba")
+    return TestClient(crear_app(config, httpx.MockTransport(identidad), entorno_motor))
 
 
-def test_la_consulta_de_auditoria_depende_del_plan(entorno):
+def test_el_administrador_consulta_la_auditoria_sin_planes(entorno):
     _, motor = entorno
-    with _con_plan(motor, {"auditoria": False}) as cliente:
-        cliente.cookies.set("uc_access", "admin")
-        respuesta = cliente.get("/administracion/auditoria")
-        assert respuesta.status_code == 403
-        assert "plan actual no incluye" in respuesta.json()["mensaje"]
-    with _con_plan(motor, {"auditoria": True}) as cliente:
+    with _cliente_admin(motor) as cliente:
         cliente.cookies.set("uc_access", "admin")
         assert cliente.get("/administracion/auditoria").status_code == 200
 
 
-def test_exportar_auditoria_solo_con_esa_funcion_y_sin_formulas(entorno):
+def test_exportar_auditoria_sin_formulas(entorno):
     _, motor = entorno
     with motor.begin() as db:
         db.execute(auditorias.insert().values(
             usuario_id=1, accion="=HYPERLINK(\"http://x\")", entidad="e",
             valores_nuevos={"a": 1}, created_at=ahora()))
-    with _con_plan(motor, {"auditoria": True, "exportar_auditoria": False}) as cliente:
-        cliente.cookies.set("uc_access", "admin")
-        assert cliente.get("/administracion/auditoria/exportar").status_code == 403
-    with _con_plan(motor, {"auditoria": True, "exportar_auditoria": True}) as cliente:
+    with _cliente_admin(motor) as cliente:
         cliente.cookies.set("uc_access", "admin")
         respuesta = cliente.get("/administracion/auditoria/exportar")
         assert respuesta.status_code == 200
@@ -127,10 +112,3 @@ def test_exportar_auditoria_solo_con_esa_funcion_y_sin_formulas(entorno):
         assert texto.splitlines()[0] == "id,fecha,accion,responsable,incidencia,detalle"
         assert "configuracion_actualizada" in texto
         assert "'=HYPERLINK" in texto and ",=HYPERLINK" not in texto
-
-
-def test_auditoria_sin_plan_conocido_no_concede_la_funcion(entorno):
-    _, motor = entorno
-    with _con_plan(motor, {}, caido=True) as cliente:
-        cliente.cookies.set("uc_access", "admin")
-        assert cliente.get("/administracion/auditoria").status_code == 503

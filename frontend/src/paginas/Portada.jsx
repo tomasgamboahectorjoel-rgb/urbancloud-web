@@ -3,7 +3,6 @@ import { Navigate, Outlet, useLocation, useNavigate } from 'react-router';
 import { usarSesion } from '../contexto/Sesion';
 import { LogoMarca } from '../componentes/LogoMarca';
 import { destinoTrasEntrar } from '../utilidades/destino';
-import { SeccionPlanes } from './Planes';
 import '../estilos/portada.css';
 import '../estilos/portada-ajustes.css';
 import { TEXTO_PIE } from '../utilidades/version';
@@ -160,7 +159,7 @@ export function Portada({ children }) {
         <div className="lp-wrap lp-nav">
           <a className="lp-brand" href="#inicio"><LogoMarca alt="Logo UrbanCloud AI" /><span>UrbanCloud <span>AI</span></span></a>
           <nav className={`lp-navlinks${menuAbierto ? ' lp-open' : ''}`} aria-label="Navegación principal">
-            {[['#donde', 'Dónde puedes utilizarlo'], ['#recorrido', 'Cómo se atiende'], ['#ia', 'Cómo ayuda la IA'], ['#planes', 'Planes']].map(([destino, texto]) =>
+            {[['#donde', 'Dónde puedes utilizarlo'], ['#recorrido', 'Cómo se atiende'], ['#ia', 'Cómo ayuda la IA']].map(([destino, texto]) =>
               <a key={destino} href={destino} onClick={() => establecerMenuAbierto(false)}>{texto}</a>)}
           </nav>
           <div className="lp-navright">
@@ -275,17 +274,6 @@ export function Portada({ children }) {
               <div className="lp-review-card lp-reveal"><strong>Una ayuda para entender la imagen.</strong><br />La IA puede sugerir una categoría y señalar si el caso necesita más atención. Sus sugerencias se revisan y pueden corregirse.</div>
               <div className="lp-review-card lp-reveal"><strong>Una persona atiende el caso.</strong><br />Una persona especializada revisará tu reporte y la evidencia antes de continuar con la atención. Podrás consultar los avances y, después del cierre, solicitar una revisión motivada si es necesario.</div>
             </div>
-          </div>
-        </section>
-
-        <section className="lp-section lp-planes" id="planes" aria-labelledby="lp-planes-titulo">
-          <div className="lp-wrap">
-            <div className="lp-section-head lp-reveal">
-              <span className="lp-eyebrow">Planes para instituciones</span>
-              <h2 id="lp-planes-titulo">Un plan para cada equipo.</h2>
-              <p>La municipalidad elige su plan. Los ciudadanos usan UrbanCloud AI siempre sin costo y la IA revisa todos los reportes en cualquiera de ellos.</p>
-            </div>
-            <SeccionPlanes />
           </div>
         </section>
 

@@ -25,7 +25,6 @@ class Ajustes(BaseModel):
     email_from: str = "UrbanCloud AI <verificacion@correo.urbancloudai.site>"
     public_frontend_url: str = "http://localhost:5173"
     docs_enabled: bool = False
-    suscripciones_url: str = ""
     eventos_token: str = ""
 
     @property
