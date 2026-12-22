@@ -15,7 +15,6 @@ from .configuraciones import ConfiguracionNueva
 from . import configuraciones, institucion
 from .consultas import obtener_catalogos
 from .esquemas import Catalogos
-from .planes import ConsultaPlan
 
 registro = logging.getLogger(__name__)
 
@@ -24,37 +23,45 @@ def crear_app(
     configuracion: Configuracion | None = None,
     transporte_autenticacion: httpx.AsyncBaseTransport | None = None,
     motor_bd: Engine | None = None,
-    transporte_planes: httpx.AsyncBaseTransport | None = None,
 ) -> FastAPI:
     config = configuracion or configurar()
 
-    @asynccontextmanager
-    async def ciclo_vida(aplicacion: FastAPI):
-        motor_propio = motor_bd is None
-        opciones = {"pool_pre_ping": True}
-        if config.database_url.startswith("postgresql+psycopg://"):
-            opciones["connect_args"] = {"prepare_threshold": None}
-        motor = motor_bd or create_engine(config.database_url, **opciones)
-        aplicacion.state.motor = motor
-        aplicacion.state.planes = ConsultaPlan(
-            config.suscripciones_url, config.eventos_token, transporte_planes)
-        try:
-            async with httpx.AsyncClient(
+    def preparar(aplicacion: FastAPI) -> None:
+        """Vercel puede no ejecutar el ciclo de vida: el estado se crea la primera vez que hace falta."""
+        if getattr(aplicacion.state, "motor", None) is None:
+            opciones = {"pool_pre_ping": True}
+            if config.database_url.startswith("postgresql+psycopg://"):
+                opciones["connect_args"] = {"prepare_threshold": None}
+                opciones.update(pool_size=2, max_overflow=3)   # pocas conexiones por instancia
+            aplicacion.state.motor = motor_bd or create_engine(config.database_url, **opciones)
+        if getattr(aplicacion.state, "autenticacion", None) is None:
+            aplicacion.state.autenticacion = httpx.AsyncClient(
                 transport=transporte_autenticacion,
                 timeout=config.timeout_autenticacion,
                 trust_env=False,
                 follow_redirects=False,
-            ) as cliente:
-                aplicacion.state.autenticacion = cliente
-                yield
+            )
+
+    @asynccontextmanager
+    async def ciclo_vida(aplicacion: FastAPI):
+        preparar(aplicacion)
+        try:
+            yield
         finally:
-            if motor_propio:
-                motor.dispose()
+            await aplicacion.state.autenticacion.aclose()
+            aplicacion.state.autenticacion = None
+            if motor_bd is None:
+                aplicacion.state.motor.dispose()
+                aplicacion.state.motor = None
+
+    async def asegurar_estado(solicitud: Request) -> None:
+        preparar(solicitud.app)
 
     app = FastAPI(
         title="UrbanCloud AI - Catálogos",
         version="0.1.0",
         lifespan=ciclo_vida,
+        dependencies=[Depends(asegurar_estado)],
     )
 
     @app.exception_handler(HTTPException)
@@ -134,15 +141,9 @@ def crear_app(
             raise HTTPException(403, "No tienes permiso para realizar esta acción.")
         return int(usuario["id"])
 
-    async def exigir_configuracion(
-        solicitud: Request, actor: int = Depends(exigir_administrador),
-    ) -> int:
-        await solicitud.app.state.planes.exigir_funcion("configuracion")
-        return actor
-
     @app.get("/administracion/configuracion", tags=["Configuración"])
     def leer_configuracion(solicitud: Request,
-                          _actor: int = Depends(exigir_configuracion)):
+                          _actor: int = Depends(exigir_administrador)):
         try:
             return configuraciones.listar(solicitud.app.state.motor)
         except SQLAlchemyError:
@@ -151,7 +152,7 @@ def crear_app(
 
     @app.patch("/administracion/configuracion", tags=["Configuración"])
     def guardar_configuracion(solicitud: Request, datos: ConfiguracionNueva,
-                             actor: int = Depends(exigir_configuracion)):
+                             actor: int = Depends(exigir_administrador)):
         try:
             return configuraciones.guardar(solicitud.app.state.motor, actor, datos)
         except SQLAlchemyError:

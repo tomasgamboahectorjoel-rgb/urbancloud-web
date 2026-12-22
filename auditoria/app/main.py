@@ -15,7 +15,6 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from .configuracion import Configuracion, configurar
 from .modelos import procesados
-from .planes import ConsultaPlan
 from . import repositorios
 
 
@@ -28,32 +27,40 @@ class Evento(BaseModel):
 
 def crear_app(config: Configuracion | None = None,
               transporte: httpx.AsyncBaseTransport | None = None,
-              motor_bd: Engine | None = None,
-              transporte_planes: httpx.AsyncBaseTransport | None = None) -> FastAPI:
+              motor_bd: Engine | None = None) -> FastAPI:
     config = config or configurar()
+
+    def preparar(aplicacion: FastAPI) -> None:
+        """Vercel puede no ejecutar el ciclo de vida: el estado se crea la primera vez que hace falta."""
+        if getattr(aplicacion.state, "motor", None) is None:
+            opciones = {"pool_pre_ping": True}
+            if config.database_url.startswith("postgresql+psycopg://"):
+                opciones["connect_args"] = {"prepare_threshold": None}
+                opciones.update(pool_size=2, max_overflow=3)   # pocas conexiones por instancia
+            aplicacion.state.motor = motor_bd or create_engine(config.database_url, **opciones)
+        if getattr(aplicacion.state, "autenticacion", None) is None:
+            aplicacion.state.autenticacion = httpx.AsyncClient(
+                transport=transporte, timeout=5, trust_env=False,
+                follow_redirects=False,
+            )
 
     @asynccontextmanager
     async def ciclo_vida(aplicacion: FastAPI):
-        propio = motor_bd is None
-        opciones = {"pool_pre_ping": True}
-        if config.database_url.startswith("postgresql+psycopg://"):
-            opciones["connect_args"] = {"prepare_threshold": None}
-        aplicacion.state.motor = motor_bd or create_engine(config.database_url, **opciones)
-        aplicacion.state.planes = ConsultaPlan(
-            config.suscripciones_url, config.eventos_token, transporte_planes)
+        preparar(aplicacion)
         try:
-            async with httpx.AsyncClient(
-                transport=transporte, timeout=5, trust_env=False,
-                follow_redirects=False,
-            ) as cliente:
-                aplicacion.state.autenticacion = cliente
-                yield
+            yield
         finally:
-            if propio:
+            await aplicacion.state.autenticacion.aclose()
+            aplicacion.state.autenticacion = None
+            if motor_bd is None:
                 aplicacion.state.motor.dispose()
+                aplicacion.state.motor = None
+
+    async def asegurar_estado(solicitud: Request) -> None:
+        preparar(solicitud.app)
 
     app = FastAPI(title="UrbanCloud AI - Auditoría", version="0.1.0",
-                  lifespan=ciclo_vida)
+                  lifespan=ciclo_vida, dependencies=[Depends(asegurar_estado)])
 
     @app.exception_handler(HTTPException)
     async def error_http(_solicitud: Request, error: HTTPException):
@@ -93,16 +100,9 @@ def crear_app(config: Configuracion | None = None,
         return {"estado": "ok", "componente": "auditoria",
                 "base_verificada": False}
 
-    def exigir_funcion(nombre: str):
-        async def verificar(solicitud: Request,
-                            administrador: int = Depends(exigir_administrador)) -> int:
-            await solicitud.app.state.planes.exigir_funcion(nombre)
-            return administrador
-        return verificar
-
     @app.get("/administracion/auditoria", tags=["Auditoría"])
     def listar(solicitud: Request, page: int = Query(default=1, ge=1),
-               _administrador: int = Depends(exigir_funcion("auditoria"))):
+               _administrador: int = Depends(exigir_administrador)):
         try:
             return repositorios.listar(solicitud.app.state.motor, page)
         except SQLAlchemyError:
@@ -110,7 +110,7 @@ def crear_app(config: Configuracion | None = None,
 
     @app.get("/administracion/auditoria/exportar", tags=["Auditoría"])
     async def exportar(solicitud: Request,
-                       _administrador: int = Depends(exigir_funcion("exportar_auditoria"))):
+                       _administrador: int = Depends(exigir_administrador)):
         try:
             contenido = await run_in_threadpool(repositorios.exportar_csv, solicitud.app.state.motor)
         except SQLAlchemyError:

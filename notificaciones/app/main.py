@@ -32,26 +32,37 @@ def crear_app(config: Configuracion | None = None,
               motor_bd: Engine | None = None) -> FastAPI:
     config = config or configurar()
 
-    @asynccontextmanager
-    async def ciclo_vida(aplicacion: FastAPI):
-        propio = motor_bd is None
-        opciones = {"pool_pre_ping": True}
-        if config.database_url.startswith("postgresql+psycopg://"):
-            opciones["connect_args"] = {"prepare_threshold": None}
-        aplicacion.state.motor = motor_bd or create_engine(config.database_url, **opciones)
-        try:
-            async with httpx.AsyncClient(
+    def preparar(aplicacion: FastAPI) -> None:
+        """Vercel puede no ejecutar el ciclo de vida: el estado se crea la primera vez que hace falta."""
+        if getattr(aplicacion.state, "motor", None) is None:
+            opciones = {"pool_pre_ping": True}
+            if config.database_url.startswith("postgresql+psycopg://"):
+                opciones["connect_args"] = {"prepare_threshold": None}
+                opciones.update(pool_size=2, max_overflow=3)   # pocas conexiones por instancia
+            aplicacion.state.motor = motor_bd or create_engine(config.database_url, **opciones)
+        if getattr(aplicacion.state, "autenticacion", None) is None:
+            aplicacion.state.autenticacion = httpx.AsyncClient(
                 transport=transporte, timeout=5, trust_env=False,
                 follow_redirects=False,
-            ) as cliente:
-                aplicacion.state.autenticacion = cliente
-                yield
+            )
+
+    @asynccontextmanager
+    async def ciclo_vida(aplicacion: FastAPI):
+        preparar(aplicacion)
+        try:
+            yield
         finally:
-            if propio:
+            await aplicacion.state.autenticacion.aclose()
+            aplicacion.state.autenticacion = None
+            if motor_bd is None:
                 aplicacion.state.motor.dispose()
+                aplicacion.state.motor = None
+
+    async def asegurar_estado(solicitud: Request) -> None:
+        preparar(solicitud.app)
 
     app = FastAPI(title="UrbanCloud AI - Notificaciones", version="0.1.0",
-                  lifespan=ciclo_vida)
+                  lifespan=ciclo_vida, dependencies=[Depends(asegurar_estado)])
 
     @app.exception_handler(HTTPException)
     async def error_http(_solicitud: Request, error: HTTPException):

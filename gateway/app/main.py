@@ -5,7 +5,7 @@ import re
 from contextlib import asynccontextmanager
 
 import httpx
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 
 from .configuracion import Configuracion, configurar
@@ -39,24 +39,35 @@ def crear_app(configuracion: Configuracion | None = None,
               transporte: httpx.AsyncBaseTransport | None = None) -> FastAPI:
     config = configuracion or configurar()
 
+    def preparar(aplicacion: FastAPI) -> None:
+        """Vercel puede no ejecutar el ciclo de vida: el estado se crea la primera vez que hace falta."""
+        if getattr(aplicacion.state, "cliente", None) is None:
+            timeout = httpx.Timeout(
+                connect=config.timeout_conexion,
+                read=config.timeout_lectura,
+                write=config.timeout_lectura,
+                pool=config.timeout_conexion,
+            )
+            aplicacion.state.cliente = httpx.AsyncClient(
+                timeout=timeout, transport=transporte, trust_env=False,
+                follow_redirects=False,
+            )
+
     @asynccontextmanager
     async def ciclo_vida(aplicacion: FastAPI):
-        timeout = httpx.Timeout(
-            connect=config.timeout_conexion,
-            read=config.timeout_lectura,
-            write=config.timeout_lectura,
-            pool=config.timeout_conexion,
-        )
-        async with httpx.AsyncClient(
-            timeout=timeout, transport=transporte, trust_env=False,
-            follow_redirects=False,
-        ) as cliente:
-            aplicacion.state.cliente = cliente
+        preparar(aplicacion)
+        try:
             yield
+        finally:
+            await aplicacion.state.cliente.aclose()
+            aplicacion.state.cliente = None
+
+    async def asegurar_estado(solicitud: Request) -> None:
+        preparar(solicitud.app)
 
     app = FastAPI(
         title="UrbanCloud AI Gateway", docs_url=None, redoc_url=None,
-        openapi_url=None, lifespan=ciclo_vida,
+        openapi_url=None, lifespan=ciclo_vida, dependencies=[Depends(asegurar_estado)],
     )
 
     @app.get("/health")
@@ -83,17 +94,6 @@ def crear_app(configuracion: Configuracion | None = None,
         usar_auditoria = (
             ruta in {"/administracion/auditoria", "/administracion/auditoria/exportar"}
             and solicitud.method == "GET"
-        )
-        usar_suscripciones = (
-            (solicitud.method == "GET" and ruta in {
-                "/planes", "/suscripcion", "/suscripcion/funciones", "/suscripcion/pagos",
-            })
-            or (solicitud.method == "PATCH" and ruta == "/suscripcion")
-            # Pagos: iniciar, verificar y el aviso que envía la pasarela (lo valida Suscripciones).
-            or (solicitud.method == "POST" and ruta in {"/suscripcion/pagos", "/pagos/aviso"})
-            or (solicitud.method == "POST" and re.fullmatch(
-                r"/suscripcion/pagos/[0-9a-fA-F-]{36}/verificar", ruta
-            ) is not None)
         )
         usar_exportacion = (
             solicitud.method == "GET"
@@ -150,8 +150,6 @@ def crear_app(configuracion: Configuracion | None = None,
             origen = config.incidencias_url
         elif usar_flujo or usar_exportacion:
             origen = config.flujo_url
-        elif usar_suscripciones:
-            origen = config.suscripciones_url
         elif usar_catalogos:
             origen = config.catalogos_url
         elif usar_notificaciones:

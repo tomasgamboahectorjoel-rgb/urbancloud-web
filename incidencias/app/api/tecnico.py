@@ -9,6 +9,7 @@ from app.modelos.dominio import AsignacionIncidencia, Incidencia, Usuario
 from app.repositorios.consultas import detalle, pagina, resumen
 from app.seguridad.sesiones import exigir_rol
 from app.servicios.flujo import actualizar_tarea, exigir_asignacion_tecnica
+from app.servicios.incidencias import LIMITE_FOTO_TECNICO
 
 router = APIRouter(prefix="/tecnico", dependencies=[Depends(exigir_rol("Personal técnico"))])
 
@@ -63,7 +64,7 @@ async def actualizar(incidencia_id: uuid.UUID,
         raise HTTPException(422, "CIERRE solo corresponde a una tarea atendida.")
     if accion == "atendido" and tipo_evidencia not in {None, "CIERRE"}:
         raise HTTPException(422, "La evidencia final debe ser de tipo CIERRE.")
-    foto = await fotografia.read(5 * 1024 * 1024 + 1) if fotografia else None
+    foto = await fotografia.read(LIMITE_FOTO_TECNICO + 1) if fotografia else None
     return actualizar_tarea(db, incidencia_id, usuario,
                             {"accion": accion, "comentario": comentario, "tipo_evidencia": tipo_evidencia},
                             foto, fotografia.content_type if fotografia else None)

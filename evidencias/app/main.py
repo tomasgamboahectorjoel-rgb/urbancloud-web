@@ -6,7 +6,7 @@ import uuid
 from contextlib import asynccontextmanager
 
 import httpx
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.responses import JSONResponse, Response
 
 from .almacenamiento import Local, S3
@@ -20,21 +20,33 @@ def crear_app(configuracion: Configuracion | None = None,
               disco=None) -> FastAPI:
     config = configuracion or configurar()
 
-    @asynccontextmanager
-    async def ciclo_vida(aplicacion: FastAPI):
-        async with httpx.AsyncClient(
-            transport=transporte, timeout=config.timeout_autorizacion,
-            trust_env=False, follow_redirects=False,
-        ) as cliente:
-            aplicacion.state.autorizacion = cliente
+    def preparar(aplicacion: FastAPI) -> None:
+        """Vercel puede no ejecutar el ciclo de vida: el estado se crea la primera vez que hace falta."""
+        if getattr(aplicacion.state, "autorizacion", None) is None:
+            aplicacion.state.autorizacion = httpx.AsyncClient(
+                transport=transporte, timeout=config.timeout_autorizacion,
+                trust_env=False, follow_redirects=False,
+            )
+        if getattr(aplicacion.state, "disco", None) is None:
             aplicacion.state.disco = disco or (
                 Local(config.storage_root) if config.storage_backend == "local"
                 else S3(config.s3_bucket, config.s3_endpoint_url)
             )
+
+    @asynccontextmanager
+    async def ciclo_vida(aplicacion: FastAPI):
+        preparar(aplicacion)
+        try:
             yield
+        finally:
+            await aplicacion.state.autorizacion.aclose()
+            aplicacion.state.autorizacion = None
+
+    async def asegurar_estado(solicitud: Request) -> None:
+        preparar(solicitud.app)
 
     app = FastAPI(title="UrbanCloud AI - Evidencias", version="0.1.0",
-                  lifespan=ciclo_vida)
+                  lifespan=ciclo_vida, dependencies=[Depends(asegurar_estado)])
 
     @app.get("/health", tags=["Operación"])
     def salud():
