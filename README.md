@@ -24,7 +24,7 @@ Abre `http://127.0.0.1:5173`. El arranque usa los roles SQL individuales. `compo
 
 ## Despliegue en Vercel
 
-Cada servicio es un proyecto de Vercel con su carpeta como raíz (`app/main.py` define `app` y `requirements.txt` lista las dependencias). El frontend reenvía `/api/*` al gateway con [`frontend/vercel.json`](frontend/vercel.json). Los nombres de los proyectos y las variables de cada uno están en [`config/entornos/vercel.env.example`](config/entornos/vercel.env.example), y el procedimiento completo, en [`GUIA_DESPLIEGUE_URBANCLOUD_AI.md`](GUIA_DESPLIEGUE_URBANCLOUD_AI.md).
+Cada servicio es un proyecto de Vercel con su carpeta como raíz (`app/main.py` define `app` y `requirements.txt` lista las dependencias). El frontend reenvía `/api/*` al gateway con [`frontend/vercel.json`](frontend/vercel.json). Los nombres de los proyectos y las variables de cada uno están en [`config/entornos/vercel.env.example`](config/entornos/vercel.env.example).
 
 ## Versiones
 
