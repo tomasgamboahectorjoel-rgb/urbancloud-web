@@ -1,4 +1,5 @@
 """API de auditoría administrativa e ingesta interna de eventos."""
+# Se despliega desde Git en el proyecto de Vercel urbancloud-web-auditoria.
 
 import hmac
 import uuid
