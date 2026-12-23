@@ -19,7 +19,7 @@ Los `.example` solo contienen nombres y valores de ejemplo; **nunca** claves rea
 | Fotos (`STORAGE_BACKEND`) | carpeta `./storage` | Supabase Storage (S3) |
 | Correo (`RESEND_API_KEY`) | vacío (no envía) | clave de producción |
 | Pool de conexiones | 5 | 1 (`DB_POOL_SIZE`), porque cada instancia de Vercel abre las suyas |
-| Cómo se inyectan | `iniciar_local.py` / `compose.yaml` | variables de cada proyecto de Vercel |
+| Cómo se inyectan | `iniciar_local.py` | variables de cada proyecto de Vercel |
 
 ## Secretos: qué es independiente y qué se comparte
 

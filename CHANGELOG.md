@@ -14,6 +14,7 @@ Esta rama es la versión Web (Vercel, `www.urbancloudai.site`). Parte de la vers
 - El servicio de Suscripciones, los scripts SQL `07_suscripciones.sql` y `08_pagos.sql`, las consultas de plan en los demás servicios, las pantallas «Planes», «Mi plan» y la constancia de pago, y la sección de precios de la portada.
 - Los límites por plan: exportar incidencias, la configuración avanzada, la auditoría y las cuentas internas quedan abiertas, sin tope.
 - Los ejemplos de variables de Google Cloud y AWS en `config/entornos`.
+- El archivo `compose.yaml` y los archivos de Cloud Run del frontend (`Dockerfile.cloudrun`, `nginx.cloudrun.template` y `cloudbuild.cloudrun.yaml`). El arranque local sigue con `iniciar_local.py`.
 ### Cambiado
 - La clasificación con IA usa siempre el nivel básico.
 - Gateway, Catálogos, Notificaciones, Auditoría y Evidencias crean la conexión a la base y los clientes HTTP la primera vez que los necesitan, sin depender del evento de arranque de FastAPI, para poder funcionar en Vercel. Cada uno tiene una prueba que lo ejecuta sin ese evento.

@@ -20,7 +20,7 @@ cd ..
 python iniciar_local.py
 ```
 
-Abre `http://127.0.0.1:5173`. El arranque usa los roles SQL individuales. `compose.yaml` prepara contenedores y no se validó con Docker.
+Abre `http://127.0.0.1:5173`. El arranque usa los roles SQL individuales.
 
 ## Despliegue en Vercel
 
